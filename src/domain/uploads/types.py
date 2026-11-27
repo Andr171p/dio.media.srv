@@ -1,5 +1,7 @@
 from enum import StrEnum
 
+type CompletionPart = tuple[int, str]
+
 
 class UploadMode(StrEnum):
     SINGLE = "single"
@@ -14,3 +16,6 @@ class UploadStatus(StrEnum):
     ABORTED = "aborted"
     EXPIRED = "expired"
     FAILED = "failed"
+
+
+__all__ = ["CompletionPart", "UploadMode", "UploadStatus"]

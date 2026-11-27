@@ -1,0 +1,276 @@
+from datetime import UTC, datetime
+from uuid import UUID
+
+from ddf.application.outbox import OutboxStore, save_events_to_outbox
+from ddf.application.storage import MultipartStorage, ObjectStorage
+from ddf.application.uow import UnitOfWork
+from ddf.application.utils import get_or_raise_not_found
+
+from src.application.assets.repositories import AssetRepository
+from src.application.auth import Auth
+from src.domain.assets.models import Asset
+from src.domain.assets.types import AssetStatus
+from src.domain.assets.vo import AssetScope, BlobRef
+from src.domain.uploads.exceptions import InvalidUploadStateError, UploadNotFoundError
+from src.domain.uploads.logic import ensure_same_upload
+from src.domain.uploads.models import UploadSession
+from src.domain.uploads.types import UploadMode, UploadStatus
+from src.domain.uploads.vo import UploadSpec, UploadTarget
+
+from .access import ensure_scope_access
+from .config import UploadConfig
+from .consts import DEFAULT_CONTENT_TYPE
+from .dtos import CompleteUploadDTO, CreateUploadDTO, UploadAccess, UploadResponse
+from .exceptions import FileTooLargeError, InvalidUploadModeError, UploadInitializationConflictError
+from .keys import build_staging_key
+from .queries import get_upload_grant
+from .repositories import UploadSessionRepository
+from .utils import read_owned_upload, resolve_part_size, resolve_upload_mode
+
+
+async def create_upload(
+    auth: Auth,
+    dto: CreateUploadDTO,
+    scope: AssetScope,
+    *,
+    upload_id: UUID,
+    config: UploadConfig,
+    asset_repository: AssetRepository,
+    upload_repository: UploadSessionRepository,
+    uow: UnitOfWork,
+) -> UploadResponse:
+    """Создаёт медиа-объект и сессию загрузки."""
+
+    now = datetime.now(UTC)
+
+    ensure_scope_access(auth, scope)
+
+    spec = UploadSpec(filename=dto.filename, size_bytes=dto.size_bytes, content_type=dto.content_type)
+
+    if (existing := await upload_repository.read(upload_id)) is not None:
+        asset = await asset_repository.read(existing.asset_id)
+
+        ensure_same_upload(
+            upload=existing,
+            asset=asset,
+            scope=scope,
+            actor_id=auth.id,
+            spec=spec,
+        )
+        return UploadResponse.model_validate(existing)
+
+    if dto.size_bytes > config.max_size_bytes:
+        raise FileTooLargeError(size=dto.size_bytes, limit=config.max_size_bytes)
+
+    mode = resolve_upload_mode(dto.size_bytes, config)
+
+    asset = Asset(
+        scope=scope,
+        created_by=auth.id,
+        created_at=now,
+        status=AssetStatus.PENDING,
+    )
+
+    upload = UploadSession(
+        id=upload_id,
+        asset_id=asset.id,
+        scope=scope,
+        spec=spec,
+        mode=mode,
+        status=UploadStatus.INITIALIZING,
+        created_at=now,
+        expires_at=now + config.session_ttl,
+        part_size_bytes=(
+            resolve_part_size(spec.size_bytes, config)
+            if mode is UploadMode.MULTIPART
+            else None
+        ),
+    )
+
+    if mode is UploadMode.SINGLE:
+        upload.open(
+            now=now,
+            target=UploadTarget(
+                blob=BlobRef(
+                    storage_id="primary",
+                    key=build_staging_key(scope, upload.id),
+                ),
+            ),
+        )
+
+    await asset_repository.create(asset)
+    await upload_repository.create(upload)
+    await uow.commit()
+
+    return UploadResponse.model_validate(upload)
+
+
+async def initialize_multipart_upload(upload: UploadSession, *, storage: MultipartStorage) -> UploadTarget:
+    if upload.mode is not UploadMode.MULTIPART:
+        raise InvalidUploadModeError()
+
+    if upload.status is not UploadStatus.INITIALIZING:
+        raise InvalidUploadStateError()
+
+    storage_key = build_staging_key(upload.scope, upload.id)
+    content_type = upload.spec.content_type or DEFAULT_CONTENT_TYPE
+
+    provider_upload_id = await storage.create_multipart_upload(storage_key, content_type)
+    return UploadTarget(
+        blob=BlobRef(storage_id="primary", key=storage_key),
+        provider_upload_id=provider_upload_id,
+    )
+
+
+async def complete_upload(
+    auth: Auth,
+    dto: CompleteUploadDTO,
+    scope: AssetScope,
+    *,
+    asset_repository: AssetRepository,
+    upload_repository: UploadSessionRepository,
+    outbox: OutboxStore,
+    uow: UnitOfWork,
+) -> UploadResponse:
+    """Инициирует принятие загруженного файла."""
+
+    upload = await read_owned_upload(
+        auth,
+        dto.upload_id,
+        scope,
+        asset_repository=asset_repository,
+        upload_repository=upload_repository,
+    )
+    parts = tuple(sorted((part.part_number, part.etag) for part in dto.parts))
+
+    if upload.request_completion(parts=parts, now=datetime.now(UTC)):
+        await upload_repository.update(upload)
+        await save_events_to_outbox(outbox, upload)
+        await uow.commit()
+
+    return UploadResponse.model_validate(upload)
+
+
+async def open_upload(
+    upload_id: UUID,
+    scope: AssetScope,
+    target: UploadTarget,
+    *,
+    upload_repository: UploadSessionRepository,
+    uow: UnitOfWork,
+) -> UploadResponse:
+    if (upload := await upload_repository.read(upload_id)) is None or upload.scope != scope:
+        raise UploadNotFoundError(f"Upload session {upload_id!r} was not found.")
+
+    if upload.status is UploadStatus.OPEN:
+        if upload.target != target:
+            raise UploadInitializationConflictError()
+
+        return UploadResponse.model_validate(upload)
+
+    upload.open(target=target, now=datetime.now(UTC))
+    await upload_repository.update(upload)
+    await uow.commit()
+
+    return UploadResponse.model_validate(upload)
+
+
+async def abort_upload(
+    auth: Auth,
+    upload_id: UUID,
+    scope: AssetScope,
+    *,
+    upload_repository: UploadSessionRepository,
+    asset_repository: AssetRepository,
+    outbox: OutboxStore,
+    uow: UnitOfWork,
+) -> None:
+    """Отменяет загрузку и инициирует очистку."""
+
+    upload = await read_owned_upload(
+        auth,
+        upload_id,
+        scope,
+        asset_repository=asset_repository,
+        upload_repository=upload_repository,
+    )
+
+    if upload.status is UploadStatus.ABORTED:
+        return
+
+    asset = await get_or_raise_not_found(asset_repository.read, upload.asset_id, Asset)
+
+    upload.abort()
+    asset.request_deletion(now=datetime.now(UTC))
+
+    await upload_repository.update(upload)
+    await asset_repository.update(asset)
+
+    await save_events_to_outbox(outbox, upload, asset)
+
+    await uow.commit()
+
+
+async def prepare_upload(
+    auth: Auth,
+    dto: CreateUploadDTO,
+    scope: AssetScope,
+    *,
+    upload_id: UUID,
+    config: UploadConfig,
+    asset_repository: AssetRepository,
+    upload_repository: UploadSessionRepository,
+    storage: ObjectStorage,
+    multipart_storage: MultipartStorage,
+    uow: UnitOfWork,
+) -> UploadAccess:
+    """"""
+
+    upload = await create_upload(
+        auth,
+        dto,
+        scope,
+        upload_id=upload_id,
+        config=config,
+        asset_repository=asset_repository,
+        upload_repository=upload_repository,
+        uow=uow,
+    )
+
+    if upload.status is UploadStatus.INITIALIZING:
+        session = await read_owned_upload(
+            auth,
+            upload.id,
+            scope,
+            asset_repository=asset_repository,
+            upload_repository=upload_repository,
+        )
+        target = await initialize_multipart_upload(session, storage=multipart_storage)
+        upload = await open_upload(
+            upload.id,
+            scope,
+            target,
+            upload_repository=upload_repository,
+            uow=uow,
+        )
+
+    grant = await get_upload_grant(
+        auth,
+        upload.id,
+        scope,
+        upload_repository=upload_repository,
+        asset_repository=asset_repository,
+        storage=storage,
+        config=config,
+    )
+    return UploadAccess(upload=upload, grant=grant)
+
+
+__all__ = [
+    "abort_upload",
+    "complete_upload",
+    "create_upload",
+    "initialize_multipart_upload",
+    "open_upload",
+    "prepare_upload",
+]

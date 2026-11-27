@@ -1447,7 +1447,7 @@ wheels = [
 [[package]]
 name = "py-ddd-framework"
 version = "0.1.0"
-source = { git = "https://github.com/Andr171p/py-ddd-framework.git#59a2fb77f9a3194ae169c9738254f7f8ab803990" }
+source = { git = "https://github.com/Andr171p/py-ddd-framework.git#cc82193bc0fec92df6966996837bda98a26ab84e" }
 dependencies = [
     { name = "fastapi", extra = ["all"] },
     { name = "msgpack" },

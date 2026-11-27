@@ -1,0 +1,5 @@
+
+DEFAULT_CONTENT_TYPE = "application/octet-stream"
+
+MAX_MULTIPART_PARTS = 10_000
+MIN_MULTIPART_PART_SIZE = 5 * 1024**2

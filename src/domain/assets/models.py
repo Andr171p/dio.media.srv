@@ -14,8 +14,9 @@ from uuid import UUID
 from ddf.domain.exceptions import InvalidStateError
 from ddf.domain.models import AggregateRoot
 
-from src.domain.assets.types import AssetStatus
-from src.domain.assets.vo import AssetScope, BlobRef, FileMeta
+from .events import AssetDeletionRequested
+from .types import AssetStatus
+from .vo import AssetScope, BlobRef, FileMeta
 
 
 @dataclass(kw_only=True)
@@ -30,6 +31,7 @@ class Asset(AggregateRoot):
     blob: BlobRef | None = None
 
     ready_at: datetime | None = None
+    deletion_requested_at: datetime | None = None
     version: int = 0
 
     @property
@@ -55,6 +57,41 @@ class Asset(AggregateRoot):
     def reject(self) -> None:
         self._ensure_status(AssetStatus.QUARANTINED)
         self.status = AssetStatus.REJECTED
+
+    def request_deletion(self, *, now: datetime) -> bool:
+        """Инициирует удаление медиа-объекта."""
+
+        if self.status in {AssetStatus.DELETING, AssetStatus.DELETED}:
+            return False
+
+        if self.status not in {
+            AssetStatus.PENDING,
+            AssetStatus.QUARANTINED,
+            AssetStatus.READY,
+            AssetStatus.REJECTED,
+            AssetStatus.FAILED,
+        }:
+            raise InvalidStateError(f"Cannot delete asset in status {self.status.value!r}.")
+
+        self.status = AssetStatus.DELETING
+        self.deletion_requested_at = now
+
+        self.register_event(AssetDeletionRequested(asset_id=self.id, occurred_on=now))
+
+        return True
+
+    def mark_deleted(self, *, now: datetime) -> bool:
+        """Подтверждает завершение физического удаления."""
+
+        if self.status is AssetStatus.DELETED:
+            return False
+
+        self._ensure_status(AssetStatus.DELETING)
+
+        self.status = AssetStatus.DELETED
+        self.deleted_at = now
+
+        return True
 
     def _ensure_status(self, expected: AssetStatus) -> None:
         if self.status is not expected:
