@@ -1,0 +1,27 @@
+services:
+  # Локальный CDN: secure_link для превью + прозрачный прокси presigned S3 URL.
+  cdn:
+    image: nginx:1.29-alpine
+    restart: unless-stopped
+    depends_on:
+      storage-init:
+        condition: service_completed_successfully
+    environment:
+      CDN_SECRET: ${CDN_SECRET:-dev-cdn-secret}
+      S3_ORIGINALS_BUCKET: ${S3_ORIGINALS_BUCKET:-media-originals}
+      S3_RENDITIONS_BUCKET: ${S3_RENDITIONS_BUCKET:-media-renditions}
+      CORS_ORIGIN: ${CDN_CORS_ORIGIN:-*}
+      NGINX_ENVSUBST_FILTER: "^(CDN_|S3_|CORS_)"
+    ports:
+      - "${CDN_PORT:-8090}:80"
+    volumes:
+      - ./nginx/templates:/etc/nginx/templates:ro
+      - cdn_cache:/var/cache/nginx
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  cdn_cache:

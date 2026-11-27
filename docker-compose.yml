@@ -1,0 +1,15 @@
+name: dio-media-srv
+
+include:
+  - path: docker/postgres.docker-compose.yml
+    env_file: .env
+  - path: docker/temporal.docker-compose.yml
+    env_file: .env
+  - path: docker/rustfs.docker-compose.yml
+    env_file: .env
+  - path: docker/cdn.docker-compose.yml
+    env_file: .env
+
+networks:
+  default:
+    name: dio-media-srv

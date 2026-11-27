@@ -1,0 +1,42 @@
+### Python ###
+__pycache__/
+*.py[cod]
+*$py.class
+*.log
+*.cache
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.vulture_cache/
+
+### VirtualEnv ###
+.venv/
+venv/
+ENV/
+env/
+
+### Distribution ###
+build/
+dist/
+*.egg-info/
+.eggs/
+*.egg
+
+### Env & secrets ###
+.env
+!.env.example
+
+### IDE ###
+.idea/
+.vscode/
+*.swp
+*.swo
+
+### OS ###
+.DS_Store
+Thumbs.db
+
+### Local data ###
+.data/
+.models/
+*.local
