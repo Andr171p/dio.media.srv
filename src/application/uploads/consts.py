@@ -1,4 +1,3 @@
-
 DEFAULT_CONTENT_TYPE = "application/octet-stream"
 
 MAX_MULTIPART_PARTS = 10_000

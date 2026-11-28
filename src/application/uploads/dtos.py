@@ -51,5 +51,6 @@ class UploadResponse(BaseModel):
 
 class UploadAccess(BaseModel):
     """Отдельное представление для получения состояния вместе с разрешением."""
+
     upload: UploadResponse
     grant: UploadGrant

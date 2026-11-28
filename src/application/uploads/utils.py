@@ -22,8 +22,7 @@ def resolve_part_size(size_bytes: int, config: UploadConfig) -> int:
     return max(
         MIN_MULTIPART_PART_SIZE,
         config.multipart_part_size_bytes,
-        (size_bytes + MAX_MULTIPART_PARTS - 1)
-        // MAX_MULTIPART_PARTS,
+        (size_bytes + MAX_MULTIPART_PARTS - 1) // MAX_MULTIPART_PARTS,
     )
 
 

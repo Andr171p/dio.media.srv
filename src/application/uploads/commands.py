@@ -81,9 +81,7 @@ async def create_upload(
         created_at=now,
         expires_at=now + config.session_ttl,
         part_size_bytes=(
-            resolve_part_size(spec.size_bytes, config)
-            if mode is UploadMode.MULTIPART
-            else None
+            resolve_part_size(spec.size_bytes, config) if mode is UploadMode.MULTIPART else None
         ),
     )
 

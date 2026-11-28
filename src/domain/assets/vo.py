@@ -44,5 +44,6 @@ class BlobRef:
 @dataclass(frozen=True, slots=True)
 class AssetScope:
     """Область владения медиа-объектом."""
+
     organization_id: UUID
     namespace: str
