@@ -1,0 +1,16 @@
+from typing import Annotated
+
+from fastapi import Depends
+
+from src.api.dependencies.db import DBSession
+from src.application.uploads.repositories import UploadSessionRepository
+from src.infra.database.repositories import SqlAlchemyUploadSessionRepository
+
+
+def get_upload_session_repository(session: DBSession) -> UploadSessionRepository:
+    return SqlAlchemyUploadSessionRepository(session)
+
+
+UploadSessionRepositoryDep = Annotated[UploadSessionRepository, Depends(get_upload_session_repository)]
+
+__all__ = ["UploadSessionRepositoryDep"]

@@ -7,7 +7,7 @@ from ddf.infra.cache import InMemoryCache
 from fastapi import Depends, Request, Security
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from src.application.auth.dtos import Auth, AuthType, AuthUser
+from src.application.auth import Auth, AuthType, AuthUser
 from src.application.auth.exceptions import PermissionDeniedError, UnauthorizedError
 from src.infra.services.iam import SrvIamClient, SrvIamConfig
 
