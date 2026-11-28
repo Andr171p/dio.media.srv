@@ -23,10 +23,13 @@ class UploadedPart(BaseModel):
     etag: str = Field(min_length=1)
 
 
-class CompleteUploadDTO(BaseModel):
-    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+class UploadedPartResponse(UploadedPart):
+    size_bytes: NonNegativeInt
 
-    upload_id: UUID = Field(description="Уникальный идентификатор загрузки")
+
+class CompleteUploadDTO(BaseModel):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
+
     parts: tuple[UploadedPart, ...] = Field(default_factory=tuple, max_length=10_000)
 
 
@@ -53,4 +56,4 @@ class UploadAccess(BaseModel):
     """Отдельное представление для получения состояния вместе с разрешением."""
 
     upload: UploadResponse
-    grant: UploadGrant
+    grant: UploadGrant | None = None

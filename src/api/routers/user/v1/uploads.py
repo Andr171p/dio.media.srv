@@ -55,7 +55,7 @@ async def complete_upload(): ...
 
 @router.post(
     "/{upload_id}/abort",
-    status_code=status.HTTP_200_OK,
+    status_code=status.HTTP_202_ACCEPTED,
     summary="Отмена загрузки",
 )
 async def abort_upload(): ...

@@ -109,6 +109,10 @@ class UploadSession(AggregateRoot):
 
         self.status = UploadStatus.ABORTED
 
+    def is_expired(self, *, now: datetime) -> bool:
+        """Возвращает ``True``, если сессия загрузки истекла к моменту ``now``."""
+        return now >= self.expires_at
+
     def expire(self, *, now: datetime) -> None:
         if self.status not in {UploadStatus.INITIALIZING, UploadStatus.OPEN}:
             raise InvalidStateError("Upload session cannot be expired.")

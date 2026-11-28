@@ -38,9 +38,7 @@ class MultipartUploadGrant(_BaseUploadGrant):
 class UploadPartGrant(_BaseUploadGrant):
     part_number: PositiveInt
     url: AnyHttpUrl
-    headers: dict[str, str] = Field(
-        default_factory=dict,
-    )
+    headers: dict[str, str] = Field(default_factory=dict)
     expires_at: AwareDatetime
 
 

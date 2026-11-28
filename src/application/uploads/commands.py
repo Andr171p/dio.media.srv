@@ -1,23 +1,25 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
+from ddf.application.exceptions import ConcurrentModificationError
 from ddf.application.outbox import OutboxStore, save_events_to_outbox
 from ddf.application.storage import MultipartStorage, ObjectStorage
 from ddf.application.uow import UnitOfWork
 from ddf.application.utils import get_or_raise_not_found
 
+from src.application.assets.access import ensure_scope_access
 from src.application.assets.repositories import AssetRepository
 from src.application.auth import Auth
 from src.domain.assets.models import Asset
 from src.domain.assets.types import AssetStatus
 from src.domain.assets.vo import AssetScope, BlobRef
-from src.domain.uploads.exceptions import InvalidUploadStateError, UploadNotFoundError
+from src.domain.uploads.exceptions import InvalidUploadStateError, UploadExpiredError, UploadNotFoundError
 from src.domain.uploads.logic import ensure_same_upload
 from src.domain.uploads.models import UploadSession
 from src.domain.uploads.types import UploadMode, UploadStatus
 from src.domain.uploads.vo import UploadSpec, UploadTarget
 
-from .access import ensure_scope_access
+from .access import read_owned_upload
 from .config import UploadConfig
 from .consts import DEFAULT_CONTENT_TYPE
 from .dtos import CompleteUploadDTO, CreateUploadDTO, UploadAccess, UploadResponse
@@ -25,7 +27,7 @@ from .exceptions import FileTooLargeError, InvalidUploadModeError, UploadInitial
 from .keys import build_staging_key
 from .queries import get_upload_grant
 from .repositories import UploadSessionRepository
-from .utils import read_owned_upload, resolve_part_size, resolve_upload_mode
+from .resolvers import resolve_part_size, resolve_upload_mode
 
 
 async def create_upload(
@@ -104,11 +106,16 @@ async def create_upload(
 
 
 async def initialize_multipart_upload(upload: UploadSession, *, storage: MultipartStorage) -> UploadTarget:
+    """"""
+
     if upload.mode is not UploadMode.MULTIPART:
-        raise InvalidUploadModeError()
+        raise InvalidUploadModeError("Multipart mode required.")
 
     if upload.status is not UploadStatus.INITIALIZING:
         raise InvalidUploadStateError()
+
+    if upload.is_expired(now=datetime.now(UTC)):
+        raise UploadExpiredError("Upload session has expired.")
 
     storage_key = build_staging_key(upload.scope, upload.id)
     content_type = upload.spec.content_type or DEFAULT_CONTENT_TYPE
@@ -122,6 +129,7 @@ async def initialize_multipart_upload(upload: UploadSession, *, storage: Multipa
 
 async def complete_upload(
     auth: Auth,
+    upload_id: UUID,
     dto: CompleteUploadDTO,
     scope: AssetScope,
     *,
@@ -134,7 +142,7 @@ async def complete_upload(
 
     upload = await read_owned_upload(
         auth,
-        dto.upload_id,
+        upload_id,
         scope,
         asset_repository=asset_repository,
         upload_repository=upload_repository,
@@ -209,6 +217,46 @@ async def abort_upload(
     await uow.commit()
 
 
+async def attach_upload_target(
+    upload_id: UUID,
+    scope: AssetScope,
+    target: UploadTarget,
+    *,
+    upload_repository: UploadSessionRepository,
+    storage: MultipartStorage,
+    uow: UnitOfWork,
+) -> UploadResponse:
+    """Разрешает состояние загрузки в случае конфликта версий (race condition)."""
+
+    try:
+        return await open_upload(
+            upload_id,
+            scope,
+            target,
+            upload_repository=upload_repository,
+            uow=uow,
+        )
+    except (ConcurrentModificationError, UploadInitializationConflictError):
+        await uow.rollback()
+
+    if (current := await upload_repository.read(upload_id)) is None or current.scope != scope:
+        await uow.rollback()
+        raise UploadNotFoundError(f"Upload session {upload_id!r} was not found.")
+
+    response = UploadResponse.model_validate(current)
+    current_target = current.target
+
+    await uow.rollback()
+
+    if current.status is UploadStatus.INITIALIZING:
+        raise ConcurrentModificationError("Upload initialization has not completed.")
+
+    if current_target != target and target.provider_upload_id is not None:
+        await abort_unclaimed_multipart(target, storage=storage)
+
+    return response
+
+
 async def prepare_upload(
     auth: Auth,
     dto: CreateUploadDTO,
@@ -222,7 +270,7 @@ async def prepare_upload(
     multipart_storage: MultipartStorage,
     uow: UnitOfWork,
 ) -> UploadAccess:
-    """"""
+    """Подготавливает загрузку и выдаёт разрешение."""
 
     upload = await create_upload(
         auth,
@@ -235,6 +283,9 @@ async def prepare_upload(
         uow=uow,
     )
 
+    if upload.expires_at <= datetime.now(UTC):
+        return UploadAccess(upload=upload)
+
     if upload.status is UploadStatus.INITIALIZING:
         session = await read_owned_upload(
             auth,
@@ -243,24 +294,37 @@ async def prepare_upload(
             asset_repository=asset_repository,
             upload_repository=upload_repository,
         )
-        target = await initialize_multipart_upload(session, storage=multipart_storage)
-        upload = await open_upload(
+        # Завершение read-only транзакции перед S3.
+        await uow.rollback()
+
+        if session.status is UploadStatus.INITIALIZING:
+            target = await initialize_multipart_upload(session, storage=multipart_storage)
+            upload = await open_upload(
+                upload.id,
+                scope,
+                target,
+                upload_repository=upload_repository,
+                uow=uow,
+            )
+        else:
+            upload = UploadResponse.model_validate(session)
+
+    if upload.status is not UploadStatus.OPEN:
+        return UploadAccess(upload=upload)
+
+    try:
+        grant = await get_upload_grant(
+            auth,
             upload.id,
             scope,
-            target,
             upload_repository=upload_repository,
-            uow=uow,
+            asset_repository=asset_repository,
+            storage=storage,
+            config=config,
         )
+    except UploadExpiredError:
+        return UploadAccess(upload=upload)
 
-    grant = await get_upload_grant(
-        auth,
-        upload.id,
-        scope,
-        upload_repository=upload_repository,
-        asset_repository=asset_repository,
-        storage=storage,
-        config=config,
-    )
     return UploadAccess(upload=upload, grant=grant)
 
 
