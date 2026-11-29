@@ -6,6 +6,8 @@ from pydantic.alias_generators import to_camel
 
 from src.domain.assets.types import AssetStatus
 
+from .grants import DownloadGrant
+
 
 class DownloadDTO(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
@@ -32,3 +34,38 @@ class AssetResponse(BaseModel):
     created_at: AwareDatetime = Field(description="Дата создания")
     ready_at: AwareDatetime | None = Field(default=None, description="Время готовности к использованию")
     deleted_at: AwareDatetime | None = Field(default=None, description="Дата удаления")
+
+
+class BatchAssetsDTO(BaseModel):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
+
+    asset_ids: tuple[UUID, ...] = Field(min_length=1, max_length=100)
+
+
+class BatchAssetsResponse(BaseModel):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    assets: list[AssetResponse]
+    unavailable_asset_ids: list[UUID] = Field(
+        description="Медиа-объекта для которых невозможно выдать разрешение",
+    )
+
+
+class BatchDownloadDTO(BatchAssetsDTO):
+    disposition: ContentDisposition = ContentDisposition.ATTACHMENT
+
+
+class AssetDownload(BaseModel):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    asset_id: UUID
+    grant: DownloadGrant
+
+
+class BatchDownloadResponse(BaseModel):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    downloads: list[AssetDownload]
+    unavailable_asset_ids: list[UUID] = Field(
+        description="Медиа-объекта для которых невозможно выдать разрешение",
+    )

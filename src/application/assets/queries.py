@@ -5,12 +5,20 @@ from ddf.application.storage import ContentDisposition, ObjectStorage, build_con
 from ddf.domain.exceptions import InvalidStateError
 
 from src.application.auth import Auth
+from src.domain.assets import Asset, AssetScope
 from src.domain.assets.exceptions import AssetNotReadyError
-from src.domain.assets.vo import AssetScope
 
-from .access import read_scoped_asset
+from .access import read_scoped_asset, read_scoped_assets
 from .config import DownloadConfig
-from .dtos import DownloadDTO
+from .dtos import (
+    AssetDownload,
+    AssetResponse,
+    BatchAssetsDTO,
+    BatchAssetsResponse,
+    BatchDownloadDTO,
+    BatchDownloadResponse,
+    DownloadDTO,
+)
 from .grants import DownloadGrant
 from .repositories import AssetRepository
 
@@ -27,20 +35,13 @@ def _resolve_content_disposition(
     return ContentDisposition.ATTACHMENT
 
 
-async def resolve_download(
-    auth: Auth,
-    asset_id: UUID,
-    dto: DownloadDTO,
-    scope: AssetScope,
+async def _create_download_grant(
+    asset: Asset,
     *,
-    asset_repository: AssetRepository,
+    disposition: ContentDisposition,
     storage: ObjectStorage,
     config: DownloadConfig,
 ) -> DownloadGrant:
-    """Выдаёт временное разрешение на скачивание ``Asset``."""
-
-    asset = await read_scoped_asset(auth, asset_id, scope, asset_repository=asset_repository)
-
     if not asset.is_ready:
         raise AssetNotReadyError(asset.id, status=asset.status)
 
@@ -48,7 +49,7 @@ async def resolve_download(
         raise InvalidStateError("Ready asset has no blob or metadata.")
 
     disposition = _resolve_content_disposition(
-        dto.disposition,
+        disposition,
         content_type=asset.meta.content_type,
         config=config,
     )
@@ -64,3 +65,105 @@ async def resolve_download(
         expires_in=expires_in,
     )
     return DownloadGrant(url=url, expires_at=now + timedelta(seconds=expires_in))
+
+
+async def resolve_download(
+    auth: Auth,
+    asset_id: UUID,
+    dto: DownloadDTO,
+    scope: AssetScope,
+    *,
+    asset_repository: AssetRepository,
+    storage: ObjectStorage,
+    config: DownloadConfig,
+) -> DownloadGrant:
+    """Выдаёт временное разрешение на скачивание ``Asset``."""
+    asset = await read_scoped_asset(auth, asset_id, scope, asset_repository=asset_repository)
+    return await _create_download_grant(
+        asset,
+        disposition=dto.disposition,
+        storage=storage,
+        config=config,
+    )
+
+
+async def resolve_downloads(
+    auth: Auth,
+    dto: BatchDownloadDTO,
+    scope: AssetScope,
+    *,
+    asset_repository: AssetRepository,
+    storage: ObjectStorage,
+    config: DownloadConfig,
+) -> BatchDownloadResponse:
+    """Выдаёт разрешения на скачивание нескольких ``Asset``.
+
+    Предназначено для доверенного сервисного API.
+    """
+
+    asset_ids = tuple(dict.fromkeys(dto.asset_ids))
+
+    assets_by_id = await read_scoped_assets(
+        auth,
+        asset_ids,
+        scope,
+        asset_repository=asset_repository,
+        owned_only=False,
+    )
+
+    downloads: list[AssetDownload] = []
+    unavailable: list[UUID] = []
+
+    for asset_id in asset_ids:
+        asset = assets_by_id.get(asset_id)
+
+        if asset is None or not asset.is_ready:
+            unavailable.append(asset_id)
+            continue
+
+        grant = await _create_download_grant(
+            asset,
+            disposition=dto.disposition,
+            storage=storage,
+            config=config,
+        )
+
+        downloads.append(AssetDownload(asset_id=asset_id, grant=grant))
+
+    return BatchDownloadResponse(downloads=downloads, unavailable_asset_ids=unavailable)
+
+
+async def get_assets(
+    auth: Auth,
+    dto: BatchAssetsDTO,
+    scope: AssetScope,
+    *,
+    asset_repository: AssetRepository,
+    owned_only: bool = True,
+) -> BatchAssetsResponse:
+    """Получает метаданные нескольких медиа-объектов."""
+
+    asset_ids = tuple(dict.fromkeys(dto.asset_ids))
+
+    assets_by_id = await read_scoped_assets(
+        auth,
+        asset_ids,
+        scope,
+        asset_repository=asset_repository,
+        owned_only=owned_only,
+    )
+
+    assets: list[AssetResponse] = []
+    unavailable: list[UUID] = []
+
+    for asset_id in asset_ids:
+        if (asset := assets_by_id.get(asset_id)) is None:
+            unavailable.append(asset_id)
+            continue
+
+        assets.append(AssetResponse.model_validate(asset))
+
+    return BatchAssetsResponse(assets=assets, unavailable_asset_ids=unavailable)
+
+
+__all__ = ["get_assets", "resolve_download", "resolve_downloads"]

@@ -38,3 +38,6 @@ async def delete_asset(
         await uow.commit()
 
     return asset.status
+
+
+__all__ = ["delete_asset"]

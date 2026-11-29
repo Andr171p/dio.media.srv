@@ -6,7 +6,17 @@ from src.api.dependencies.assets import AssetRepositoryDep, CurrentAssetScope, a
 from src.api.dependencies.auth import CurrentUser
 from src.api.dependencies.db import DBSession, OutboxDep
 from src.api.dependencies.storage import s3_client
-from src.application.assets import AssetResponse, DownloadDTO, DownloadGrant, commands, queries
+from src.application.assets import (
+    AssetResponse,
+    BatchAssetsDTO,
+    BatchAssetsResponse,
+    BatchDownloadDTO,
+    BatchDownloadResponse,
+    DownloadDTO,
+    DownloadGrant,
+    commands,
+    queries,
+)
 from src.domain.assets.types import AssetStatus
 
 router = APIRouter(prefix="/assets", tags=["Assets"])
@@ -15,6 +25,20 @@ router = APIRouter(prefix="/assets", tags=["Assets"])
 @router.get("/{asset_id}", status_code=status.HTTP_200_OK, summary="Получить медиа-объект")  # noqa: FAST003
 async def get_asset(asset: AssetResponse = asset_depends) -> AssetResponse:
     return asset
+
+
+@router.post(
+    "/batch",
+    status_code=status.HTTP_200_OK,
+    summary="Получение метаданных и статусов нескольких медиа-объектов",
+)
+async def get_assets(
+    auth: CurrentUser,
+    dto: BatchAssetsDTO,
+    scope: CurrentAssetScope,
+    asset_repository: AssetRepositoryDep,
+) -> BatchAssetsResponse:
+    return await queries.get_assets(auth, dto, scope, asset_repository=asset_repository)
 
 
 @router.post(
@@ -41,6 +65,30 @@ async def resolve_download(
     )
     response.headers["Cache-Control"] = "no-store"
     return grant
+
+
+@router.post(
+    "/downloads/batch",
+    status_code=status.HTTP_200_OK,
+    summary="Получение нескольких разрешений на скачивание",
+)
+async def resolve_downloads(
+    response: Response,
+    auth: CurrentUser,
+    dto: BatchDownloadDTO,
+    scope: CurrentAssetScope,
+    asset_repository: AssetRepositoryDep,
+) -> BatchDownloadResponse:
+    grants = await queries.resolve_downloads(
+        auth,
+        dto,
+        scope,
+        asset_repository=asset_repository,
+        storage=s3_client,
+        config=download_config,
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return grants
 
 
 @router.delete(

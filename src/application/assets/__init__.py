@@ -1,13 +1,24 @@
 from . import commands, queries
 from .access import ensure_scope_access, read_scoped_asset
 from .config import DownloadConfig
-from .dtos import AssetResponse, DownloadDTO
+from .dtos import (
+    AssetResponse,
+    BatchAssetsDTO,
+    BatchAssetsResponse,
+    BatchDownloadDTO,
+    BatchDownloadResponse,
+    DownloadDTO,
+)
 from .grants import DownloadGrant
 from .repositories import AssetRepository
 
 __all__ = [
     "AssetRepository",
     "AssetResponse",
+    "BatchAssetsDTO",
+    "BatchAssetsResponse",
+    "BatchDownloadDTO",
+    "BatchDownloadResponse",
     "DownloadConfig",
     "DownloadDTO",
     "DownloadGrant",

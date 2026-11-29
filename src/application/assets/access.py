@@ -26,3 +26,28 @@ async def read_scoped_asset(
         raise NotFoundError(f"Asset {asset_id!r} was not found.")
 
     return asset
+
+
+async def read_scoped_assets(
+    auth: Auth,
+    asset_ids: tuple[UUID, ...],
+    scope: AssetScope,
+    *,
+    asset_repository: AssetRepository,
+    owned_only: bool = True,
+) -> dict[UUID, Asset]:
+    """Читает доступные медиа-объекты одним batch-запросом.
+
+    ``owned_only`` с значением ``False`` стоит использовать для service-to-service.
+    """
+
+    ensure_scope_access(auth, scope)
+
+    unique_ids = tuple(dict.fromkeys(asset_ids))
+    assets = await asset_repository.get_by_ids(unique_ids)
+
+    return {
+        asset.id: asset
+        for asset in assets
+        if asset.scope == scope and (not owned_only or asset.created_by == auth.id)
+    }

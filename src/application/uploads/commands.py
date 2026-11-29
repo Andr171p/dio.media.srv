@@ -1,3 +1,4 @@
+import logging
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -14,11 +15,15 @@ from src.application.auth import Auth
 from src.domain.assets.models import Asset
 from src.domain.assets.types import AssetStatus
 from src.domain.assets.vo import AssetScope, BlobRef
+from src.domain.uploads import (
+    UploadMode,
+    UploadSession,
+    UploadSpec,
+    UploadStatus,
+    UploadTarget,
+    ensure_same_upload,
+)
 from src.domain.uploads.exceptions import InvalidUploadStateError, UploadExpiredError, UploadNotFoundError
-from src.domain.uploads.logic import ensure_same_upload
-from src.domain.uploads.models import UploadSession
-from src.domain.uploads.types import UploadMode, UploadStatus
-from src.domain.uploads.vo import UploadSpec, UploadTarget
 
 from .access import read_owned_upload
 from .config import UploadConfig
@@ -29,6 +34,8 @@ from .keys import build_staging_key
 from .queries import get_upload_grant
 from .repositories import UploadSessionRepository
 from .resolvers import resolve_part_size, resolve_upload_mode
+
+logger = logging.getLogger(__name__)
 
 
 async def create_upload(
@@ -170,10 +177,12 @@ async def open_upload(
     upload_repository: UploadSessionRepository,
     uow: UnitOfWork,
 ) -> UploadResponse:
+    """Закрепляет физический target за сессией загрузки."""
+
     if (upload := await upload_repository.read(upload_id)) is None or upload.scope != scope:
         raise UploadNotFoundError(f"Upload session {upload_id!r} was not found.")
 
-    if upload.status is UploadStatus.OPEN:
+    if upload.status is not UploadStatus.INITIALIZING:
         if upload.target != target:
             raise UploadInitializationConflictError()
 
@@ -225,6 +234,25 @@ async def abort_upload(
     await uow.commit()
 
 
+async def _abort_unclaimed_multipart(target: UploadTarget, *, storage: MultipartStorage) -> None:
+    """Best-effort очистка незакреплённой multipart-загрузки."""
+
+    if target.provider_upload_id is None:
+        return
+
+    # noinspection PyBroadException
+    try:
+        await storage.abort_multipart_upload(
+            storage_key=target.blob.key,
+            upload_id=target.provider_upload_id,
+        )
+    except Exception:
+        logger.exception(
+            "Failed to abort unclaimed multipart upload.",
+            extra={"storage_id": target.blob.storage_id, "storage_key": target.blob.key},
+        )
+
+
 async def attach_upload_target(
     upload_id: UUID,
     scope: AssetScope,
@@ -244,7 +272,7 @@ async def attach_upload_target(
             upload_repository=upload_repository,
             uow=uow,
         )
-    except (ConcurrentModificationError, UploadInitializationConflictError):
+    except (ConcurrentModificationError, UploadInitializationConflictError, UploadExpiredError):
         await uow.rollback()
 
     if (current := await upload_repository.read(upload_id)) is None or current.scope != scope:
@@ -254,13 +282,16 @@ async def attach_upload_target(
     response = UploadResponse.model_validate(current)
     current_target = current.target
 
+    initializing = current.status is UploadStatus.INITIALIZING
+    expired = current.is_expired(now=datetime.now(UTC))
+
     await uow.rollback()
 
-    if current.status is UploadStatus.INITIALIZING:
-        raise ConcurrentModificationError("Upload initialization has not completed.")
+    if current_target != target:
+        await _abort_unclaimed_multipart(target, storage=storage)
 
-    if current_target != target and target.provider_upload_id is not None:
-        await abort_unclaimed_multipart(target, storage=storage)
+    if initializing and not expired:
+        raise ConcurrentModificationError("Upload initialization has not completed.")
 
     return response
 
@@ -291,8 +322,11 @@ async def prepare_upload(
         uow=uow,
     )
 
+    if not created:
+        await uow.rollback()
+
     if upload.expires_at <= datetime.now(UTC):
-        return UploadAccess(upload=upload)
+        return UploadAccess(upload=upload), created
 
     if upload.status is UploadStatus.INITIALIZING:
         session = await read_owned_upload(
@@ -307,11 +341,12 @@ async def prepare_upload(
 
         if session.status is UploadStatus.INITIALIZING:
             target = await initialize_multipart_upload(session, storage=multipart_storage)
-            upload = await open_upload(
+            upload = await attach_upload_target(
                 upload.id,
                 scope,
                 target,
                 upload_repository=upload_repository,
+                storage=multipart_storage,
                 uow=uow,
             )
         else:
@@ -331,7 +366,7 @@ async def prepare_upload(
             config=config,
         )
     except UploadExpiredError:
-        return UploadAccess(upload=upload)
+        return UploadAccess(upload=upload), created
 
     return UploadAccess(upload=upload, grant=grant), created
 
