@@ -33,6 +33,17 @@ export function prepareUpload(uploadId, body) {
   );
 }
 
+export function completeUpload(uploadId, parts = []) {
+  return http.post(
+    `${BASE_URL}/api/user/v1/uploads/${uploadId}/complete`,
+    JSON.stringify({ parts }),
+    {
+      headers: authHeaders(),
+      tags: { name: "complete_upload" },
+    },
+  );
+}
+
 export function batchGetAssets(assetIds) {
   return http.post(
     `${BASE_URL}/api/user/v1/assets/batch`,

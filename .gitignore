@@ -40,3 +40,7 @@ Thumbs.db
 .data/
 .models/
 *.local
+
+### Load harness artifacts ###
+tests/load/harness/.fixtures.json
+tests/load/harness/reports/
