@@ -9,3 +9,12 @@ class AssetStatus(StrEnum):
     FAILED = "failed"
     DELETING = "deleting"
     DELETED = "deleted"
+
+
+class AssetFailureReason(StrEnum):
+    MALWARE_DETECTED = "malware_detected"
+    CONTENT_NOT_SCANNABLE = "content_not_scannable"
+    UNSUPPORTED_CONTENT_TYPE = "unsupported_content_type"
+    SIZE_MISMATCH = "size_mismatch"
+    INVALID_CONTENT = "invalid_content"
+    PROCESSING_FAILED = "processing_failed"

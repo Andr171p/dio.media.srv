@@ -20,6 +20,7 @@ Compose подключает сервисы из `docker/*.docker-compose.yml` �
 | CDN (nginx) | http://localhost:8090 |
 | RustFS S3 API | http://localhost:9000 |
 | RustFS Console | http://localhost:9001 (media / media-dev-secret) |
+| ClamAV (clamd) | `localhost:3310` |
 
 Остановка: `docker compose down`. Данные сохраняются в named volumes.
 
@@ -47,7 +48,9 @@ nginx (cdn)  ──proxy──►  RustFS (S3)
 
 ```bash
 docker compose ps
-docker compose logs -f cdn rustfs postgres temporal
+docker compose logs -f cdn rustfs postgres temporal clamav
 docker compose up -d postgres rustfs storage-init cdn   # только storage-слой
 curl -fsS http://localhost:8090/healthz
+# ClamAV: PING → PONG (первый старт может занять несколько минут — качает сигнатуры)
+(echo PING; ) | nc localhost 3310
 ```
