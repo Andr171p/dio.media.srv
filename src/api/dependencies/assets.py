@@ -6,10 +6,12 @@ from fastapi import Depends, Header
 
 from src.api.dependencies.auth import CurrentAuth
 from src.api.dependencies.db import DBSession
-from src.application.assets import AssetRepository, AssetResponse, read_scoped_asset
+from src.application.assets import AssetRepository, AssetResponse, DownloadConfig, read_scoped_asset
 from src.application.auth import PermissionDeniedError
 from src.domain.assets.vo import AssetScope
 from src.infra.database.repositories import SqlAlchemyAssetRepository
+
+download_config = DownloadConfig()
 
 CurrentNamespace = Annotated[
     str,
@@ -53,4 +55,4 @@ async def get_asset(
 asset_depends = Depends(get_asset)
 
 
-__all__ = ["AssetRepositoryDep", "CurrentAssetScope", "asset_depends"]
+__all__ = ["AssetRepositoryDep", "CurrentAssetScope", "asset_depends", "download_config"]
