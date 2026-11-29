@@ -6,6 +6,7 @@ from ddf.application.outbox import OutboxStore, save_events_to_outbox
 from ddf.application.storage import MultipartStorage, ObjectStorage
 from ddf.application.uow import UnitOfWork
 from ddf.application.utils import get_or_raise_not_found
+from ddf.domain.exceptions import InvalidStateError
 
 from src.application.assets.access import ensure_scope_access
 from src.application.assets.repositories import AssetRepository
@@ -40,8 +41,12 @@ async def create_upload(
     asset_repository: AssetRepository,
     upload_repository: UploadSessionRepository,
     uow: UnitOfWork,
-) -> UploadResponse:
-    """Создаёт медиа-объект и сессию загрузки."""
+) -> tuple[UploadResponse, bool]:
+    """Создаёт медиа-объект и сессию загрузки.
+
+    Возвращает пару ``UploadResponse`` и флаг создания,
+    ``True`` если создана новая загрузка, ``False`` - вернули существующую.
+    """
 
     now = datetime.now(UTC)
 
@@ -59,7 +64,7 @@ async def create_upload(
             actor_id=auth.id,
             spec=spec,
         )
-        return UploadResponse.model_validate(existing)
+        return UploadResponse.model_validate(existing), False
 
     if dto.size_bytes > config.max_size_bytes:
         raise FileTooLargeError(size=dto.size_bytes, limit=config.max_size_bytes)
@@ -102,7 +107,7 @@ async def create_upload(
     await upload_repository.create(upload)
     await uow.commit()
 
-    return UploadResponse.model_validate(upload)
+    return UploadResponse.model_validate(upload), True
 
 
 async def initialize_multipart_upload(upload: UploadSession, *, storage: MultipartStorage) -> UploadTarget:
@@ -206,6 +211,9 @@ async def abort_upload(
 
     asset = await get_or_raise_not_found(asset_repository.read, upload.asset_id, Asset)
 
+    if asset.scope != upload.scope:
+        raise InvalidStateError("Upload and asset scopes do not match.")
+
     upload.abort()
     asset.request_deletion(now=datetime.now(UTC))
 
@@ -269,10 +277,10 @@ async def prepare_upload(
     storage: ObjectStorage,
     multipart_storage: MultipartStorage,
     uow: UnitOfWork,
-) -> UploadAccess:
+) -> tuple[UploadAccess, bool]:
     """Подготавливает загрузку и выдаёт разрешение."""
 
-    upload = await create_upload(
+    upload, created = await create_upload(
         auth,
         dto,
         scope,
@@ -310,7 +318,7 @@ async def prepare_upload(
             upload = UploadResponse.model_validate(session)
 
     if upload.status is not UploadStatus.OPEN:
-        return UploadAccess(upload=upload)
+        return UploadAccess(upload=upload), created
 
     try:
         grant = await get_upload_grant(
@@ -325,7 +333,7 @@ async def prepare_upload(
     except UploadExpiredError:
         return UploadAccess(upload=upload)
 
-    return UploadAccess(upload=upload, grant=grant)
+    return UploadAccess(upload=upload, grant=grant), created
 
 
 __all__ = [

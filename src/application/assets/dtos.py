@@ -1,9 +1,16 @@
 from uuid import UUID
 
+from ddf.application.storage import ContentDisposition
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, NonNegativeInt
 from pydantic.alias_generators import to_camel
 
 from src.domain.assets.types import AssetStatus
+
+
+class DownloadDTO(BaseModel):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
+
+    disposition: ContentDisposition = ContentDisposition.ATTACHMENT
 
 
 class FileMetaResponse(BaseModel):
