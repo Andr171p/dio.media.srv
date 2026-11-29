@@ -1,0 +1,45 @@
+import http from "k6/http";
+import { check } from "k6";
+
+import { BASE_URL, authHeaders } from "./config.js";
+
+export function signParts(uploadId, partNumbers) {
+  const response = http.post(
+    `${BASE_URL}/api/user/v1/uploads/${uploadId}/parts/sign`,
+    JSON.stringify({ partNumbers }),
+    {
+      headers: authHeaders(),
+      tags: { name: "sign_upload_parts" },
+    },
+  );
+
+  check(response, {
+    "sign status is 200": (r) => r.status === 200,
+    "sign returns all grants": (r) =>
+      r.status === 200 && Array.isArray(r.json()) && r.json().length === partNumbers.length,
+  });
+
+  return response;
+}
+
+export function prepareUpload(uploadId, body) {
+  return http.put(
+    `${BASE_URL}/api/user/v1/uploads/${uploadId}`,
+    JSON.stringify(body),
+    {
+      headers: authHeaders(),
+      tags: { name: "prepare_upload" },
+    },
+  );
+}
+
+export function batchGetAssets(assetIds) {
+  return http.post(
+    `${BASE_URL}/api/user/v1/assets/batch`,
+    JSON.stringify({ assetIds }),
+    {
+      headers: authHeaders(),
+      tags: { name: "batch_get_assets" },
+    },
+  );
+}

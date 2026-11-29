@@ -1,11 +1,9 @@
-from .exceptions import OptimisticLockError
 from .models import AssetOrm, UploadSessionOrm
-from .repositories import AssetRepository, UploadSessionRepository
+from .repositories import SqlAlchemyAssetRepository, SqlAlchemyUploadSessionRepository
 
 __all__ = [
     "AssetOrm",
-    "AssetRepository",
-    "OptimisticLockError",
+    "SqlAlchemyAssetRepository",
+    "SqlAlchemyUploadSessionRepository",
     "UploadSessionOrm",
-    "UploadSessionRepository",
 ]

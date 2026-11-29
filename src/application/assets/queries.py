@@ -95,10 +95,11 @@ async def resolve_downloads(
     asset_repository: AssetRepository,
     storage: ObjectStorage,
     config: DownloadConfig,
+    owned_only: bool = True,
 ) -> BatchDownloadResponse:
     """Выдаёт разрешения на скачивание нескольких ``Asset``.
 
-    Предназначено для доверенного сервисного API.
+    Для service-to-service передавайте ``owned_only=False``.
     """
 
     asset_ids = tuple(dict.fromkeys(dto.asset_ids))
@@ -108,7 +109,7 @@ async def resolve_downloads(
         asset_ids,
         scope,
         asset_repository=asset_repository,
-        owned_only=False,
+        owned_only=owned_only,
     )
 
     downloads: list[AssetDownload] = []

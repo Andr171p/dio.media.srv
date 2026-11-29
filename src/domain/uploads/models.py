@@ -80,7 +80,9 @@ class UploadSession(AggregateRoot):
 
         if self.status in {UploadStatus.FINALIZING, UploadStatus.COMPLETED}:
             if self.completion_parts != parts:
-                raise UploadCompletionConflictError(self.id)
+                raise UploadCompletionConflictError(
+                    f"Upload session {self.id!r} already has different completion parts.",
+                )
 
             return False
 

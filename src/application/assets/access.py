@@ -25,6 +25,9 @@ async def read_scoped_asset(
     if (asset := await asset_repository.read(asset_id)) is None or asset.scope != scope:
         raise NotFoundError(f"Asset {asset_id!r} was not found.")
 
+    if auth.user is not None and asset.created_by != auth.id:
+        raise NotFoundError(f"Asset {asset_id!r} was not found.")
+
     return asset
 
 

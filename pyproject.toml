@@ -200,3 +200,42 @@ ignore_names = [
 
 [tool.uv.sources]
 py-ddd-framework = { git = "https://github.com/Andr171p/py-ddd-framework.git" }
+
+[dependency-groups]
+test = [
+    "asgi-lifespan>=2.1.0",
+    "httpx>=0.29.0",
+    "hypothesis>=6.170.24",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "pytest-cov>=7.1.0",
+    "pytest-mock>=3.17.0",
+    "testcontainers[minio,postgres]>=4.15.0",
+]
+
+# ---------------------------------------------------------------------------
+# Pytest
+# ---------------------------------------------------------------------------
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+addopts = "--strict-markers -ra"
+markers = [
+    "unit: isolated tests",
+    "integration: infrastructure integration tests",
+    "e2e: end-to-end tests",
+    "security: security regression tests",
+    "concurrency: concurrent execution tests",
+    "slow: long-running tests",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["src"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true

@@ -15,7 +15,9 @@ def _completion_parts_to_json(parts: tuple[CompletionPart, ...] | None) -> list[
 
 
 def _completion_parts_from_json(value: list[Any] | None) -> tuple[CompletionPart, ...] | None:
-    return None if value is None else (cast(CompletionPart, (int(item[0]), str(item[1]))) for item in value)
+    if value is None:
+        return None
+    return tuple(cast(CompletionPart, (int(item[0]), str(item[1]))) for item in value)
 
 
 class UploadSessionMapper(DataMapper[UploadSession, UploadSessionOrm]):
