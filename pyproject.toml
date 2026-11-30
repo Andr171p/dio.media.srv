@@ -198,9 +198,6 @@ ignore_names = [
     "head",
 ]
 
-[tool.uv.sources]
-py-ddd-framework = { git = "https://github.com/Andr171p/py-ddd-framework.git" }
-
 [dependency-groups]
 test = [
     "asgi-lifespan>=2.1.0",
@@ -240,3 +237,6 @@ source = ["src"]
 [tool.coverage.report]
 show_missing = true
 skip_covered = true
+
+[tool.uv.sources]
+py-ddd-framework = { git = "https://github.com/Andr171p/py-ddd-framework.git" }
