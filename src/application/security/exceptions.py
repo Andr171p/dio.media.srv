@@ -24,7 +24,8 @@ class SecurityReportConflictError(ApplicationError):
     error_code = "security_report_conflict"
 
     def __init__(
-        self, message: str = "Security report conflict, asset already in READY or REJECTED.",
+        self,
+        message: str = "Security report conflict, asset already in READY or REJECTED.",
     ) -> None:
         super().__init__(message)
 

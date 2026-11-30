@@ -9,3 +9,5 @@ app = FastAPI(title="DIOS Media", lifespan=lifespan)
 register_exception_handlers(app)
 
 app.include_router(router)
+
+__all__ = ["app"]

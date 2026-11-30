@@ -1,9 +1,10 @@
+from typing import Any
+
 import asyncio
 import struct
 from collections.abc import AsyncIterator
 from contextlib import suppress
 from datetime import UTC, datetime
-from typing import Any
 
 import pytest
 

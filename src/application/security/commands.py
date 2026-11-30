@@ -1,5 +1,5 @@
 import hashlib
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import aclosing
 from datetime import UTC, datetime
 from uuid import UUID
@@ -32,7 +32,7 @@ async def scan_blob(
 
     async with aclosing(storage.download_stream(target.blob.key, version_id=target.blob.version_id)) as source:
 
-        async def hashed_stream() -> AsyncIterator[bytes]:
+        async def hashed_stream() -> AsyncGenerator[bytes]:
             async for chunk in source:
                 digest.update(chunk)
                 yield chunk

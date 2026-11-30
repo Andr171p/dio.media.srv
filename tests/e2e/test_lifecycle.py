@@ -15,9 +15,7 @@ from tests.e2e.helpers import force_cleanup_due, prepare_put_complete, wait_asse
 pytestmark = [pytest.mark.e2e, pytest.mark.slow]
 
 CONTENT = b"dios-media-e2e-lifecycle-payload"
-EICAR = (
-    b"X5O!P%@AP[4\\PZX54(P^)7CC)7}$" + EICAR_MARKER + b"!$H+H*"
-)
+EICAR = b"X5O!P%@AP[4\\PZX54(P^)7CC)7}$" + EICAR_MARKER + b"!$H+H*"
 
 
 @pytest.mark.asyncio

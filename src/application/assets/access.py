@@ -50,7 +50,5 @@ async def read_scoped_assets(
     assets = await asset_repository.get_by_ids(unique_ids)
 
     return {
-        asset.id: asset
-        for asset in assets
-        if asset.scope == scope and (not owned_only or asset.created_by == auth.id)
+        asset.id: asset for asset in assets if asset.scope == scope and (not owned_only or asset.created_by == auth.id)
     }

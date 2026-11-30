@@ -82,8 +82,7 @@ def test_quoted_storage_etags_match_unquoted_completion():
     session = _finalizing_multipart()
     uploaded = _matching_uploaded_parts(session)
     uploaded = [
-        UploadedMultipartPart(part_number=p.part_number, etag=f'"{p.etag}"', size_bytes=p.size_bytes)
-        for p in uploaded
+        UploadedMultipartPart(part_number=p.part_number, etag=f'"{p.etag}"', size_bytes=p.size_bytes) for p in uploaded
     ]
     validate_upload_parts(session, uploaded)
 

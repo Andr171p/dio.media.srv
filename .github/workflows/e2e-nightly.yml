@@ -1,0 +1,27 @@
+name: E2E Nightly
+
+on:
+  schedule:
+    # 02:00 Asia/Yekaterinburg (UTC+5)
+    - cron: '0 21 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-nightly
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python
+    uses: Andr171p/dios-ci/.github/workflows/python-ci.yml@c4957e7ce49876331707f396fae335149180acdc
+    with:
+      component: media
+      python-version: '3.14'
+      test-suites: '["e2e"]'
+      test-hooks-directory: .github/ci
+      check-dependencies: '{"e2e":{"groups":"test"}}'
+      dependency-audit: false
+      workflow-audit: false

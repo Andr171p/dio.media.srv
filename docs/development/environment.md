@@ -24,6 +24,26 @@ Compose подключает сервисы из `docker/*.docker-compose.yml` �
 
 Остановка: `docker compose down`. Данные сохраняются в named volumes.
 
+## Запуск приложения
+
+После `docker compose up -d` и `cp .env.example .env`:
+
+```bash
+uv sync
+uv run alembic upgrade head
+
+# API (ASGI entrypoint: src.api:app)
+uv run uvicorn src.api:app --host 0.0.0.0 --port 8000 --reload
+
+# Temporal workers и outbox relay — в отдельных терминалах
+uv run python -m src.bootstrap.workers
+uv run python -m src.bootstrap.outbox
+```
+
+OpenAPI: http://localhost:8000/docs
+
+В Docker/CI тот же entrypoint: `uvicorn src.api:app --host 0.0.0.0 --port 8000` (без `--reload`).
+
 ## Архитектура storage / CDN
 
 ```text

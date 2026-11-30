@@ -10,7 +10,9 @@ from .exceptions import MissingUploadPartError, UploadPartMismatchError, UploadP
 
 
 def _normalize_etag(etag: str) -> str:
-    """S3/MinIO may quote ETags; clients often send them unquoted."""
+    """В S3-совместимых хранилищах значения ETag могут быть заключены в кавычки,
+    тогда как клиенты зачастую отправляют их без кавычек.
+    """
     return etag.strip().strip('"')
 
 

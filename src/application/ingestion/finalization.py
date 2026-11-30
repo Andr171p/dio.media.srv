@@ -136,10 +136,7 @@ async def find_completed_object(upload: UploadSession, *, storage: ObjectStorage
     if meta.size != upload.spec.size_bytes:
         raise UploadFinalizationUncertainError(
             upload.id,
-            (
-                f"Object {key!r} has size {meta.size}, "
-                f"expected {upload.spec.size_bytes} for upload {upload.id!r}."
-            ),
+            (f"Object {key!r} has size {meta.size}, expected {upload.spec.size_bytes} for upload {upload.id!r}."),
         )
 
     if meta.content_type != upload.spec.content_type:

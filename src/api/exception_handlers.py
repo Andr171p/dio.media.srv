@@ -4,6 +4,7 @@ from ddf.application.exceptions import ApplicationError
 from ddf.domain.exceptions import DomainError
 from ddf.infra.database.sqlalchemy.utils import get_constraint_name, is_unique_violation
 from fastapi import FastAPI, Request, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
 
@@ -25,6 +26,16 @@ def _error_response(
 async def _handle_business_error(_: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, ApplicationError | DomainError)
     return _error_response(exc.status_code, exc.error_code, exc.message, exc.details)
+
+
+async def _handle_validation_error(_: Request, exc: Exception) -> JSONResponse:
+    assert isinstance(exc, RequestValidationError)
+    return _error_response(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "validation_error",
+        "Request validation failed.",
+        exc.errors(),
+    )
 
 
 async def _handle_integrity_error(_: Request, exc: Exception) -> JSONResponse:
@@ -50,6 +61,7 @@ async def _handle_integrity_error(_: Request, exc: Exception) -> JSONResponse:
 def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(ApplicationError, _handle_business_error)
     app.add_exception_handler(DomainError, _handle_business_error)
+    app.add_exception_handler(RequestValidationError, _handle_validation_error)
     app.add_exception_handler(IntegrityError, _handle_integrity_error)
 
 

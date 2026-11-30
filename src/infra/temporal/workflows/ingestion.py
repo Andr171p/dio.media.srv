@@ -86,7 +86,7 @@ class AssetIngestionWorkflow:
                 raise
 
             cause = exc.cause
-            error_type = cause.type if isinstance(cause, ApplicationError) else "ActivityExecutionFailed"
+            error_type = cause.type if isinstance(cause, ApplicationError) and cause.type else "ActivityExecutionFailed"
 
             await workflow.execute_activity(
                 ActivityName.RECORD_INGESTION_FAILURE,

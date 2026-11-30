@@ -4,12 +4,12 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
+from ddf.infra.database.sqlalchemy import PostgresConfig
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from testcontainers.community.postgres import PostgresContainer
 
 from src.infra.database.connection import create_database
-from ddf.infra.database.sqlalchemy import PostgresConfig
 
 ROOT = Path(__file__).resolve().parents[2]
 POSTGRES_IMAGE = "postgres:18.6-alpine"
@@ -62,7 +62,9 @@ def db_sessionmaker(db_engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
 
 
 @pytest.fixture
-async def database(db_sessionmaker: async_sessionmaker[AsyncSession]) -> AsyncIterator[async_sessionmaker[AsyncSession]]:
+async def database(
+    db_sessionmaker: async_sessionmaker[AsyncSession],
+) -> AsyncIterator[async_sessionmaker[AsyncSession]]:
     async with db_sessionmaker() as session:
         for table in TRUNCATE_TABLES:
             await session.execute(text(f"TRUNCATE TABLE {table} RESTART IDENTITY CASCADE"))

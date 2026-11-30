@@ -26,7 +26,7 @@ async def put_to_presigned(
     *,
     extra_headers: dict[str, str] | None = None,
 ) -> str:
-    """PUT bytes to a presigned S3/MinIO URL (uses a real HTTP client, not the ASGI test client)."""
+    """PUT bytes to a presigned S3 URL (uses a real HTTP client, not the ASGI test client)."""
     headers: dict[str, str] = {}
     if content_type is not None:
         headers["Content-Type"] = content_type
@@ -101,10 +101,7 @@ async def prepare_put_complete(
 async def count_pending_outbox(sessionmaker: async_sessionmaker[AsyncSession]) -> int:
     async with sessionmaker() as session:
         result = await session.execute(
-            text(
-                "SELECT COUNT(*) FROM outbox_messages "
-                "WHERE processed_at IS NULL AND failed_at IS NULL"
-            ),
+            text("SELECT COUNT(*) FROM outbox_messages WHERE processed_at IS NULL AND failed_at IS NULL"),
         )
         return int(result.scalar_one())
 

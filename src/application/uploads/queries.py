@@ -173,8 +173,7 @@ async def list_uploaded_parts(
     )
 
     return [
-        UploadedPartResponse(part_number=part.part_number, etag=part.etag, size_bytes=part.size_bytes)
-        for part in parts
+        UploadedPartResponse(part_number=part.part_number, etag=part.etag, size_bytes=part.size_bytes) for part in parts
     ]
 
 

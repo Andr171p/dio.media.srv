@@ -143,7 +143,7 @@ class ClamAvClient:
                 view = memoryview(chunk)
 
                 for offset in range(0, len(view), self._config.chunk_size):
-                    part = view[offset:offset + self._config.chunk_size]
+                    part = view[offset : offset + self._config.chunk_size]
 
                     writer.write(_FRAME_HEADER.pack(len(part)))
                     writer.write(part)

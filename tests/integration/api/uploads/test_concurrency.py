@@ -70,9 +70,7 @@ async def test_concurrent_create_same_upload_id(
 
     statuses = await asyncio.gather(create_once(), create_once())
     assert statuses.count(HTTPStatus.CREATED) == 1
-    assert all(
-        status in {HTTPStatus.OK, HTTPStatus.CREATED, HTTPStatus.CONFLICT} for status in statuses
-    )
+    assert all(status in {HTTPStatus.OK, HTTPStatus.CREATED, HTTPStatus.CONFLICT} for status in statuses)
 
     async with database() as session:
         assert await count_rows(session, "upload_sessions") == 1

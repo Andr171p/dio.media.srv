@@ -1,4 +1,4 @@
-from typing import Any, cast, override
+from typing import Any, override
 
 from datetime import datetime
 from uuid import UUID
@@ -20,7 +20,7 @@ def _completion_parts_to_json(parts: tuple[CompletionPart, ...] | None) -> list[
 def _completion_parts_from_json(value: list[Any] | None) -> tuple[CompletionPart, ...] | None:
     if value is None:
         return None
-    return tuple(cast(CompletionPart, (int(item[0]), str(item[1]))) for item in value)
+    return tuple((int(item[0]), str(item[1])) for item in value)
 
 
 class UploadSessionMapper(DataMapper[UploadSession, UploadSessionOrm]):
@@ -122,11 +122,7 @@ class SqlAlchemyUploadSessionRepository(SqlAlchemyRepository[UploadSession, Uplo
         await update_versioned(self._session, upload, data_mapper=self.data_mapper, model_cls=self.model)
 
     async def read_by_asset_id(self, asset_id: UUID) -> UploadSession | None:
-        stmt = (
-            select(self.model)
-            .where(self.model.asset_id == asset_id, self.model.deleted_at.is_(None))
-            .limit(1)
-        )
+        stmt = select(self.model).where(self.model.asset_id == asset_id, self.model.deleted_at.is_(None)).limit(1)
         result = await self._session.execute(stmt)
         model = result.scalar_one_or_none()
         return None if model is None else self.data_mapper.from_model(model)

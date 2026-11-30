@@ -3,7 +3,7 @@ from pydantic.alias_generators import to_camel
 
 
 class DownloadGrant(BaseModel):
-    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True,)
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
     url: AnyHttpUrl = Field(description="Пред-подписанный URL для скачивания файла")
     expires_at: AwareDatetime = Field(description="Время истечения ссылки")

@@ -110,7 +110,15 @@ max-branches = 30
     "S101",
     "ARG001",
     "F401",
+    "PLR2004",
     "PLR6301",
+]
+
+"tests/load/**/*" = [
+    "ASYNC240",
+    "C901",
+    "E402",
+    "PLR0915",
 ]
 
 "migrations/**/*" = [
@@ -151,7 +159,7 @@ docstring-code-format = true
 
 [tool.mypy]
 python_version = "3.14"
-files = ["ddf"]
+files = ["src"]
 mypy_path = "."
 explicit_package_bases = true
 namespace_packages = true
@@ -200,6 +208,7 @@ ignore_names = [
 ]
 
 [dependency-groups]
+dev = ["mypy>=1.20.2,<2", "ruff>=0.17.6,<1"]
 test = [
     "asgi-lifespan>=2.1.0",
     "httpx>=0.29.0",
@@ -209,7 +218,7 @@ test = [
     "pytest-asyncio>=1.5.0",
     "pytest-cov>=7.1.0",
     "pytest-mock>=3.17.0",
-    "testcontainers[minio,postgres]>=4.15.0",
+    "testcontainers[postgres]>=4.15.0",
 ]
 
 # ---------------------------------------------------------------------------
