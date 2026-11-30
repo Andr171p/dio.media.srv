@@ -15,7 +15,9 @@ from src.application.ingestion import ScanTarget
 from src.domain.assets import Asset, AssetStatus
 from src.domain.assets.security import SecurityReport, SecurityVerdict
 
-from .exceptions import SecurityPolicyChangedError, SecurityReportConflictError
+from .config import SecurityPolicyConfig
+from .exceptions import SecurityPolicyChangedError, SecurityReportConflictError, SecurityReportInvalidError
+from .policies import ensure_publishable
 from .scanner import MalwareScanner
 
 
@@ -54,7 +56,7 @@ async def apply_security_report(
     asset_id: UUID,
     report: SecurityReport,
     *,
-    policy: ...,
+    policy: SecurityPolicyConfig,
     asset_repository: AssetRepository,
     outbox: OutboxStore,
     uow: UnitOfWork,
@@ -73,15 +75,28 @@ async def apply_security_report(
     if asset.status is not AssetStatus.QUARANTINED:
         raise InvalidStateError("Asset is not awaiting a security verdict.")
 
+    if report.blob != asset.blob:
+        raise SecurityReportInvalidError("Security report belongs to another blob.")
+
+    if report.scanner not in policy.allowed_scanners:
+        raise SecurityReportInvalidError("Untrusted malware scanner.")
+
     if report.policy_version != policy.version:
         raise SecurityPolicyChangedError()
 
     now = datetime.now(UTC)
 
-    if report.verdict is SecurityVerdict.CLEAN:
-        asset.mark_ready(report=report, now=now)
-    else:
-        asset.reject(report=report, now=now)
+    # noinspection PyUnreachableCode
+    match report.verdict:
+        case SecurityVerdict.CLEAN:
+            ensure_publishable(asset, report, policy=policy, now=now)
+            asset.mark_ready(report=report, now=now)
+
+        case SecurityVerdict.INFECTED | SecurityVerdict.UNSCANNABLE:
+            asset.reject(report=report, now=now)
+
+        case _:
+            raise SecurityReportInvalidError("Unsupported security verdict.")
 
     await asset_repository.update(asset)
     await save_events_to_outbox(outbox, asset)

@@ -29,9 +29,25 @@ class SecurityReportConflictError(ApplicationError):
         super().__init__(message)
 
 
-class SecurityPolicyChangedError(ApplicationError):
-    status_code = HTTPStatus.CONFLICT
-    error_code = "security_policy_changed"
+class SecurityPolicyError(Exception):
+    """Security policy requirements are not satisfied."""
 
-    def __init__(self, message: str = "Security policy has changed.") -> None:
-        super().__init__(message)
+
+class SecurityPolicyChangedError(SecurityPolicyError):
+    """Content was checked under another policy."""
+
+
+class SecurityReportExpiredError(SecurityPolicyError):
+    """Security report is no longer suitable for publication."""
+
+
+class SecurityReportInvalidError(SecurityPolicyError):
+    """Security report does not satisfy required invariants."""
+
+
+class StaleSignatureDatabaseError(SecurityPolicyError):
+    """Scanner signature database is outdated."""
+
+
+class SecurityFileSizeExceededError(SecurityPolicyError):
+    """Content exceeds the supported scanning policy."""

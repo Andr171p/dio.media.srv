@@ -22,5 +22,8 @@ class SecurityReport:
 
     scanned_at: datetime
 
+    signature_database_at: datetime | None = None
+    scanned_bytes: int = 0
+
     signature: str | None = None
     sha256: str | None = None

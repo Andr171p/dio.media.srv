@@ -25,7 +25,7 @@ async def accept_upload(
     asset_repository: AssetRepository,
     outbox: OutboxStore,
     uow: UnitOfWork,
-) -> ScanTarget:
+) -> ScanTarget | None:
     upload = await get_or_raise_not_found(upload_repository.read, upload_id, UploadSession)
     asset = await get_or_raise_not_found(asset_repository.read, upload.asset_id, Asset)
 
