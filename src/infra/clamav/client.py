@@ -2,6 +2,8 @@ import asyncio
 import struct
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 
 from src.application.security.exceptions import (
     ScannerLimitExceededError,
@@ -22,12 +24,38 @@ async def _read_response(reader: asyncio.StreamReader) -> str:
     return response[:-1].decode("utf-8", errors="replace")
 
 
-def _parse_response(response: str, *, version: str) -> ScanResult:
+def _parse_signature_database_at(version: str) -> datetime | None:
+    """Извлекает timestamp базы сигнатур из ответа ``VERSION``.
+
+    Формат: ``ClamAV <ver>/<db_ver>/<date>``.
+    """
+
+    _version, _separator, database_at = version.partition("/")
+    _database_version, _separator, database_date = database_at.partition("/")
+    if not database_date:
+        return None
+
+    try:
+        parsed = parsedate_to_datetime(database_date)
+    except (TypeError, ValueError, IndexError):
+        return None
+
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        return parsed.replace(tzinfo=UTC)
+
+    return parsed.astimezone(UTC)
+
+
+def _parse_response(response: str, *, version: str, scanned_bytes: int) -> ScanResult:
+    signature_database_at = _parse_signature_database_at(version)
+
     if response == "stream: OK":
         return ScanResult(
             verdict=SecurityVerdict.CLEAN,
             scanner="clamav",
             scanner_version=version,
+            signature_database_at=signature_database_at,
+            scanned_bytes=scanned_bytes,
         )
 
     if response.startswith("stream: ") and response.endswith(" FOUND"):
@@ -43,6 +71,8 @@ def _parse_response(response: str, *, version: str) -> ScanResult:
             verdict=verdict,
             scanner="clamav",
             scanner_version=version,
+            signature_database_at=signature_database_at,
+            scanned_bytes=scanned_bytes,
             signature=signature,
         )
 
@@ -63,7 +93,7 @@ class ClamAvClient:
         try:
             async with asyncio.timeout(self._config.scan_timeout) as scan_timer:
                 version = await self.version()
-                response = await self._scan_stream(stream, expected_size=size_bytes)
+                response, scanned_bytes = await self._scan_stream(stream, expected_size=size_bytes)
         except TimeoutError as exc:
             if scan_timer.expired():
                 raise ScannerUnavailableError("ClamAV scan timed out.") from exc
@@ -75,7 +105,7 @@ class ClamAvClient:
         except asyncio.LimitOverrunError as exc:
             raise ScannerProtocolError("ClamAV response exceeds allowed size.") from exc
 
-        return _parse_response(response, version=version)
+        return _parse_response(response, version=version, scanned_bytes=scanned_bytes)
 
     @asynccontextmanager
     async def _open_stream(self) -> AsyncIterator[tuple[asyncio.StreamReader, asyncio.StreamWriter]]:
@@ -94,7 +124,7 @@ class ClamAvClient:
                 async with asyncio.timeout(2):
                     await writer.wait_closed()
 
-    async def _scan_stream(self, stream: AsyncIterator[bytes], *, expected_size: int) -> str:
+    async def _scan_stream(self, stream: AsyncIterator[bytes], *, expected_size: int) -> tuple[str, int]:
         async with self._open_stream() as (reader, writer):
             writer.write(b"zINSTREAM\0")
             await writer.drain()
@@ -127,10 +157,10 @@ class ClamAvClient:
             writer.write(_END_OF_STREAM)
             await writer.drain()
 
-            return await _read_response(reader)
+            return await _read_response(reader), transferred
 
     async def _command(self, command: bytes) -> str:
-        async with self._open_stream() as (writer, reader):
+        async with self._open_stream() as (reader, writer):
             async with asyncio.timeout(self._config.connect_timeout):
                 writer.write(command)
                 await writer.drain()

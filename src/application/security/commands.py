@@ -33,7 +33,7 @@ async def scan_blob(
     async with aclosing(storage.download_stream(target.blob.key, version_id=target.blob.version_id)) as source:
 
         async def hashed_stream() -> AsyncIterator[bytes]:
-            for chunk in source:
+            async for chunk in source:
                 digest.update(chunk)
                 yield chunk
 
@@ -47,6 +47,8 @@ async def scan_blob(
         scanner_version=result.scanner_version,
         policy_version=policy_version,
         scanned_at=datetime.now(UTC),
+        signature_database_at=result.signature_database_at,
+        scanned_bytes=result.scanned_bytes,
         signature=result.signature,
         sha256=digest.hexdigest(),
     )
