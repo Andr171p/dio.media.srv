@@ -25,6 +25,7 @@ dist/
 ### Env & secrets ###
 .env
 !.env.example
+.env.container
 
 ### IDE ###
 .idea/

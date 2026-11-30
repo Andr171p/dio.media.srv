@@ -44,6 +44,27 @@ OpenAPI: http://localhost:8000/docs
 
 В Docker/CI тот же entrypoint: `uvicorn src.api:app --host 0.0.0.0 --port 8000` (без `--reload`).
 
+### Контейнер приложения
+
+Соберите образ из корня репозитория.
+
+```bash
+docker build -t dio-media-srv:local .
+```
+
+По умолчанию контейнер запускает API на порту 8000. Тот же образ используется для Temporal workers, outbox relay и отдельного запуска миграций.
+
+```bash
+docker run --rm --env-file .env.container dio-media-srv:local alembic upgrade head
+docker run --rm --env-file .env.container -p 8000:8000 dio-media-srv:local
+docker run --rm --env-file .env.container dio-media-srv:local python -m src.bootstrap.workers
+docker run --rm --env-file .env.container dio-media-srv:local python -m src.bootstrap.outbox
+```
+
+Подготовьте `.env.container` с адресами PostgreSQL, S3, Temporal, ClamAV и IAM, доступными из контейнера. Если инфраструктура работает в Compose, подключите контейнер к её сети и используйте имена сервисов и внутренние порты.
+
+GitHub Actions собирает и сканирует образ в PR. После успешного Python CI на `main` workflow публикует candidate в GHCR и указывает ссылку по digest в сводке запуска.
+
 ## Архитектура storage / CDN
 
 ```text

@@ -27,19 +27,46 @@ jobs:
       dependency-audit: true
       workflow-audit: true
 
+  docker-check:
+    name: Docker check
+    if: github.event_name != 'push' || github.ref != 'refs/heads/main'
+    uses: Andr171p/dios-ci/.github/workflows/docker-ci.yml@4e8131cb3deaed64b83dd4fc96ee676c59e45b2c
+    with:
+      component: media
+
+  docker-publish:
+    name: Docker publish
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [python]
+    permissions:
+      contents: read
+      packages: write
+    uses: Andr171p/dios-ci/.github/workflows/docker-ci.yml@4e8131cb3deaed64b83dd4fc96ee676c59e45b2c
+    with:
+      component: media
+      publish: true
+
   gate:
     name: Service CI Gate
-    needs: [python]
+    needs: [python, docker-check, docker-publish]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require all CI jobs
+      - name: Require Python CI and the selected Docker job
         shell: bash
         env:
           JOB_RESULTS: ${{ toJSON(needs) }}
+          PUBLISH_IMAGE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         run: |
-          if ! jq -e 'all(.[]; .result == "success")' <<< "$JOB_RESULTS" >/dev/null; then
+          if ! jq -e --arg publish "$PUBLISH_IMAGE" '
+            .python.result == "success" and
+            (if $publish == "true" then
+              ."docker-publish".result == "success" and ."docker-check".result == "skipped"
+            else
+              ."docker-check".result == "success" and ."docker-publish".result == "skipped"
+            end)
+          ' <<< "$JOB_RESULTS" >/dev/null; then
             jq 'map_values(.result)' <<< "$JOB_RESULTS"
             exit 1
           fi
