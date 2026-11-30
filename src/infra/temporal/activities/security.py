@@ -10,7 +10,7 @@ from src.application.security.exceptions import ScannerLimitExceededError
 from src.domain.assets import Asset, AssetStatus
 from src.domain.assets.security import SecurityReport, SecurityVerdict
 from src.infra.temporal.contracts import ApplySecurityReportInput, ScanOutcome
-from src.infra.temporal.dependencies import get_worker_deps, scanner, session_factory, storage
+from src.infra.temporal.dependencies import get_worker_deps, scanner, security_policy, session_factory, storage
 from src.infra.temporal.names import ActivityName
 
 from .utils import heartbeat_every
@@ -39,7 +39,7 @@ async def scan(target: ScanTarget) -> ScanOutcome:
                     target,
                     storage=storage,
                     scanner=scanner,
-                    policy_version=...,
+                    policy_version=security_policy.version,
                 )
         except ScannerLimitExceededError:
             report = SecurityReport(
@@ -47,7 +47,7 @@ async def scan(target: ScanTarget) -> ScanOutcome:
                 verdict=SecurityVerdict.UNSCANNABLE,
                 scanner="clamav",
                 scanner_version="not-observed",
-                policy_version=...,
+                policy_version=security_policy.version,
                 scanned_at=datetime.now(UTC),
             )
 
@@ -62,7 +62,7 @@ async def apply_report(request: ApplySecurityReportInput) -> None:
         await commands.apply_security_report(
             request.asset_id,
             request.report,
-            policy=...,
+            policy=security_policy,
             asset_repository=deps.asset_repository(uow),
             outbox=deps.outbox(uow),
             uow=uow,

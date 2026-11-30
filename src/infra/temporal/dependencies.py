@@ -11,11 +11,14 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.application.assets import AssetRepository
 from src.application.deletion import DeletionConfig
+from src.application.security import SecurityPolicyConfig
 from src.application.uploads import ExpirationConfig, UploadSessionRepository
 from src.infra.clamav import ClamAvClient, ClamAvConfig
 from src.infra.database.connection import create_database
 from src.infra.database.repositories import SqlAlchemyAssetRepository, SqlAlchemyUploadSessionRepository
 from src.infra.outbox import OUTBOX_CHANNEL
+
+security_policy = SecurityPolicyConfig()  # type: ignore[call-arg]
 
 deletion_config = DeletionConfig()
 
@@ -98,6 +101,7 @@ __all__ = [
     "get_worker_deps",
     "multipart_storage",
     "scanner",
+    "security_policy",
     "session_factory",
     "storage",
     "worker_deps_scope",
