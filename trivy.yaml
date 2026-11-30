@@ -1,0 +1,5 @@
+# Used by Trivy in docker-ci (discovered from the checkout working directory).
+# Unfixed = no Fixed Version in the OS/advisory DB we scan against (e.g. Debian
+# trixie util-linux CVEs with no distro package yet). Vulnerabilities that already
+# have an upstream fix still fail the gate unless listed in .trivyignore.
+ignore-unfixed: true

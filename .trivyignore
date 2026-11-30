@@ -1,0 +1,5 @@
+# temporalio ships sdk-core Cargo.lock (build artifact) with aws-smithy-json 0.62.3.
+# CVE-2026-18140 (DoS via deeply nested JSON) affects smithy-rs *server* deserializers only.
+# Our image uses temporalio as a Temporal client/worker bridge — not a smithy-rs HTTP server —
+# so this finding is Not Affected / False Positive until an upstream SDK bump is available.
+CVE-2026-18140
