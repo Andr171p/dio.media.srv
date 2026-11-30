@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  python:
+    name: Python
+    uses: Andr171p/dios-ci/.github/workflows/python-ci.yml@c4957e7ce49876331707f396fae335149180acdc
+    with:
+      component: media
+      python-version: '3.14'
+      test-suites: '["unit", "integration"]'
+      test-hooks-directory: .github/ci
+      check-dependencies: '{"unit":{"groups":"test"},"integration":{"groups":"test"}}'
+      dependency-audit: true
+      workflow-audit: true
+
+  gate:
+    name: Service CI Gate
+    needs: [python]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require all CI jobs
+        shell: bash
+        env:
+          JOB_RESULTS: ${{ toJSON(needs) }}
+        run: |
+          if ! jq -e 'all(.[]; .result == "success")' <<< "$JOB_RESULTS" >/dev/null; then
+            jq 'map_values(.result)' <<< "$JOB_RESULTS"
+            exit 1
+          fi

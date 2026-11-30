@@ -151,7 +151,7 @@ docstring-code-format = true
 
 [tool.mypy]
 python_version = "3.14"
-files = ["ddf"]
+files = ["src"]
 mypy_path = "."
 explicit_package_bases = true
 namespace_packages = true
@@ -200,6 +200,7 @@ ignore_names = [
 ]
 
 [dependency-groups]
+dev = ["mypy>=1.20.2,<2", "ruff>=0.17.6,<1"]
 test = [
     "asgi-lifespan>=2.1.0",
     "httpx>=0.29.0",

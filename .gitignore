@@ -45,3 +45,7 @@ tests/e2e/.logs/
 ### Load harness artifacts ###
 tests/load/harness/.fixtures.json
 tests/load/harness/reports/
+
+### CI reports ###
+.coverage
+ci-reports/
