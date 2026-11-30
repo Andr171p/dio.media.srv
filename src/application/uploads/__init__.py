@@ -1,5 +1,5 @@
 from . import commands, queries
-from .config import UploadConfig
+from .config import ExpirationConfig, UploadConfig
 from .dtos import (
     CompleteUploadDTO,
     CreateUploadDTO,
@@ -14,6 +14,7 @@ from .repositories import UploadSessionRepository
 __all__ = [
     "CompleteUploadDTO",
     "CreateUploadDTO",
+    "ExpirationConfig",
     "MultipartUploadGrant",
     "PostUploadGrant",
     "PutUploadGrant",

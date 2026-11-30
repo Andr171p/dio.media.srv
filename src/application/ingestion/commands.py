@@ -2,39 +2,50 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from ddf.application.outbox import OutboxStore, save_events_to_outbox
-from ddf.application.storage import MultipartStorage, ObjectStorage
 from ddf.application.uow import UnitOfWork
 from ddf.application.utils import get_or_raise_not_found
 from ddf.domain.exceptions import InvalidStateError
 
-from src.application.assets.repositories import AssetRepository
-from src.domain.assets.models import Asset
-from src.domain.assets.vo import BlobRef, FileMeta
-from src.domain.uploads.models import UploadSession
-from src.domain.uploads.types import UploadMode, UploadStatus
+from src.application.assets import AssetRepository
+from src.application.uploads import UploadSessionRepository
+from src.domain.assets import Asset, AssetStatus, BlobRef, FileMeta
+from src.domain.uploads import UploadSession, UploadStatus
+from src.domain.uploads.exceptions import InvalidUploadStateError
 
+from .dtos import ScanTarget
 from .exceptions import UploadAcceptanceConflictError, UploadSizeMismatchError
 
 
 async def accept_upload(
-    upload: UploadSession,
+    upload_id: UUID,
     blob: BlobRef,
     meta: FileMeta,
     *,
+    upload_repository: UploadSessionRepository,
     asset_repository: AssetRepository,
     outbox: OutboxStore,
     uow: UnitOfWork,
-) -> UUID:
+) -> ScanTarget | None:
+    upload = await get_or_raise_not_found(upload_repository.read, upload_id, UploadSession)
     asset = await get_or_raise_not_found(asset_repository.read, upload.asset_id, Asset)
 
     if upload.scope != asset.scope:
         raise InvalidStateError("Upload and asset scopes do not match.")
 
     if upload.status is UploadStatus.COMPLETED:
+        if asset.status is not AssetStatus.QUARANTINED:
+            return None
+
         if asset.blob != blob or asset.meta != meta:
             raise UploadAcceptanceConflictError()
 
-        return asset.id
+        return ScanTarget(asset_id=asset.id, blob=blob, size_bytes=meta.size_bytes)
+
+    if upload.status is not UploadStatus.FINALIZING:
+        raise InvalidUploadStateError()
+
+    if asset.status is not AssetStatus.PENDING:
+        raise InvalidStateError("Asset cannot accept uploaded content.")
 
     if meta.size_bytes != upload.spec.size_bytes:
         raise UploadSizeMismatchError(expected=upload.spec.size_bytes, actual=meta.size_bytes)
@@ -44,40 +55,14 @@ async def accept_upload(
     upload.complete(now=now)
     asset.mark_uploaded(meta=meta, blob=blob)
 
+    await upload_repository.update(upload)
+    await asset_repository.update(asset)
+
     await save_events_to_outbox(outbox, upload, asset)
 
     await uow.commit()
 
-    return asset.id
-
-
-async def finalize_upload(
-    upload: UploadSession,
-    *,
-    storage: ObjectStorage,
-    multipart_storage: MultipartStorage,
-) -> BlobRef:
-    """Подтверждает, что клиент действительно передал файл,
-    для multipart ещё и завершает физическую загрузку.
-    """
-
-    if upload.status is not UploadStatus.FINALIZING:
-        raise InvalidStateError("Upload is not finalizing.")
-
-    if upload.target is None:
-        raise InvalidStateError("Upload has no target.")
-
-    target = upload.target
-
-    if upload.mode is UploadMode.MULTIPART:
-        ...
-
-    meta = await storage.get_metadata(target.blob.key)
-
-    if meta.size != upload.spec.size_bytes:
-        raise UploadSizeMismatchError(expected=upload.spec.size_bytes, actual=meta.size)
-
-    return BlobRef(storage_id=target.blob.storage_id, key=target.blob.key, version_id=meta.version_id)
+    return ScanTarget(asset_id=asset.id, blob=blob, size_bytes=meta.size_bytes)
 
 
 async def complete_deletion(

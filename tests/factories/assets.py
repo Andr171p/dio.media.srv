@@ -79,8 +79,18 @@ def build_quarantined_asset(*, now: datetime | None = None, **kwargs) -> Asset:
     return asset
 
 
-def build_ready_asset(*, now: datetime | None = None, **kwargs) -> Asset:
+def build_ready_asset(*, now: datetime | None = None, report=None, **kwargs) -> Asset:
+    from tests.factories.security import build_security_report
+
     now = now or datetime.now(UTC)
     asset = build_quarantined_asset(now=now, **kwargs)
-    asset.mark_ready(now=now)
+    if report is None:
+        scanned_bytes = asset.meta.size_bytes if asset.meta is not None else 1024
+        report = build_security_report(
+            blob=asset.blob,
+            scanned_at=now,
+            signature_database_at=now,
+            scanned_bytes=scanned_bytes,
+        )
+    asset.mark_ready(now=now, report=report)
     return asset

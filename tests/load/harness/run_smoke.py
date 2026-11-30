@@ -49,12 +49,13 @@ def _apply_load_env() -> None:
     try:
         from dotenv import load_dotenv
 
-        load_dotenv(ROOT / ".env")
+        # override=True: pytest/conftest setdefault stubs must not shadow compose credentials.
+        load_dotenv(ROOT / ".env", override=True)
     except ImportError:
         pass
 
     # DDF S3Config reads S3_BUCKET; compose/.env often only has S3_ORIGINALS_BUCKET.
-    if "S3_BUCKET" not in os.environ:
+    if not os.getenv("S3_BUCKET"):
         os.environ["S3_BUCKET"] = os.getenv("S3_ORIGINALS_BUCKET", "media-originals")
     # IAM client is constructed at import; smoke overrides get_current_auth and never calls it.
     os.environ.setdefault("SRV_IAM_BASE_URL", "http://127.0.0.1:9")
@@ -62,6 +63,8 @@ def _apply_load_env() -> None:
     if os.getenv("S3_ENDPOINT_URL", "").rstrip("/").endswith(":19000"):
         os.environ["S3_ENDPOINT_URL"] = "http://localhost:9000"
         print("NOTE: S3_ENDPOINT_URL was :19000 — overridden to http://localhost:9000 for compose RustFS")
+    if os.getenv("MEDIA_LOAD_DIRECT_S3", "1") == "1":
+        os.environ["S3_PUBLIC_ENDPOINT_URL"] = os.getenv("S3_ENDPOINT_URL", "http://localhost:9000")
 
     print(
         "Storage:",

@@ -1,8 +1,10 @@
 from __future__ import annotations
 
-from uuid import UUID
+from http import HTTPStatus
+from uuid import UUID, uuid4
 
 import httpx
+from httpx import AsyncClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -40,7 +42,9 @@ async def put_to_presigned(
 
 
 def response_error_code(payload: dict[str, object]) -> str:
-    return str(payload["error_code"])
+    if "error_code" in payload:
+        return str(payload["error_code"])
+    return str(payload["errorCode"])
 
 
 async def count_rows(session: AsyncSession, table: str) -> int:
@@ -65,3 +69,60 @@ def create_upload_body(
         "sizeBytes": size_bytes,
         "contentType": content_type,
     }
+
+
+async def prepare_put_complete(
+    api_client: AsyncClient,
+    headers: dict[str, str],
+    *,
+    content: bytes,
+    filename: str = "upload.bin",
+) -> tuple[UUID, UUID]:
+    """Prepare → PUT object → complete. Returns (upload_id, asset_id)."""
+    upload_id = uuid4()
+    prepare = await api_client.put(
+        uploads_url(upload_id),
+        headers=headers,
+        json=create_upload_body(filename=filename, size_bytes=len(content)),
+    )
+    assert prepare.status_code == HTTPStatus.CREATED
+    grant = prepare.json()["grant"]
+    await put_to_presigned(grant["url"], content, grant["headers"]["Content-Type"])
+
+    complete = await api_client.post(
+        f"{uploads_url(upload_id)}/complete",
+        headers=headers,
+        json={"parts": []},
+    )
+    assert complete.status_code == HTTPStatus.OK
+    return upload_id, UUID(str(complete.json()["assetId"]))
+
+
+async def count_pending_outbox(sessionmaker: async_sessionmaker[AsyncSession]) -> int:
+    async with sessionmaker() as session:
+        result = await session.execute(
+            text(
+                "SELECT COUNT(*) FROM outbox_messages "
+                "WHERE processed_at IS NULL AND failed_at IS NULL"
+            ),
+        )
+        return int(result.scalar_one())
+
+
+async def requeue_outbox_type(
+    sessionmaker: async_sessionmaker[AsyncSession],
+    event_type: str,
+) -> int:
+    """Marks processed rows of ``event_type`` pending again (simulates lost ack)."""
+    async with sessionmaker() as session:
+        result = await session.execute(
+            text(
+                "UPDATE outbox_messages "
+                "SET processed_at = NULL, failed_at = NULL, last_error = NULL, "
+                "available_at = now() "
+                "WHERE type_ = :event_type AND processed_at IS NOT NULL"
+            ),
+            {"event_type": event_type},
+        )
+        await session.commit()
+        return int(result.rowcount or 0)

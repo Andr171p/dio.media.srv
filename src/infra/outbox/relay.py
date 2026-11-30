@@ -1,0 +1,59 @@
+import logging
+from collections.abc import AsyncIterator, Sequence
+from contextlib import asynccontextmanager
+
+from ddf.application.outbox import OutboxConfig, OutboxProcessor
+from ddf.domain.events import Event
+from ddf.infra.database.sqlalchemy import PostgresConfig
+from ddf.infra.outbox.sqlalchemy import PostgresOutboxListener, SqlAlchemyOutboxStore, run_postgres_notify_worker
+from ddf.infra.outbox.worker import OutboxWorkerConfig
+
+from src.domain.assets.events import AssetDeletionRequested
+from src.domain.uploads.events import UploadCompletionRequested
+from src.infra.database.connection import create_database
+from src.infra.outbox import OUTBOX_CHANNEL
+from src.infra.temporal.client import connect
+from src.infra.temporal.config import TemporalConfig
+from src.infra.temporal.handlers import handle_asset_deletion_requested, handle_upload_completion_requested
+
+logger = logging.getLogger(__name__)
+
+
+async def run_outbox_relay() -> None:
+    pg_config = PostgresConfig()
+    engine, sessionmaker = create_database(pg_config)
+
+    temporal_config = TemporalConfig()
+    temporal_client = await connect(temporal_config)
+
+    async def _publisher(events: Sequence[Event]) -> None:
+        for event in events:
+            if isinstance(event, AssetDeletionRequested):
+                await handle_asset_deletion_requested(event, client=temporal_client)
+            elif isinstance(event, UploadCompletionRequested):
+                await handle_upload_completion_requested(event, client=temporal_client)
+
+    @asynccontextmanager
+    async def _processor_factory() -> AsyncIterator[OutboxProcessor]:
+        async with sessionmaker() as session:
+            yield OutboxProcessor(
+                uow=session,
+                outbox_store=SqlAlchemyOutboxStore(session),
+                publisher=_publisher,
+                config=OutboxConfig(),
+            )
+
+    logger.info("Outbox relay started")
+
+    try:
+        await run_postgres_notify_worker(
+            _processor_factory,
+            PostgresOutboxListener(engine, channel=OUTBOX_CHANNEL),
+            OutboxWorkerConfig(),
+        )
+    finally:
+        logger.info("Outbox relay shutdown")
+        await engine.dispose()
+
+
+__all__ = ["run_outbox_relay"]

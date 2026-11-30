@@ -1,4 +1,5 @@
 from http import HTTPStatus
+from uuid import UUID
 
 from ddf.application.exceptions import ApplicationError
 
@@ -64,4 +65,37 @@ class MissingUploadPartError(ApplicationError):
     def __init__(self, part_number: int) -> None:
         self.part_number = part_number
         message = f"Multipart upload part {part_number} is missing in storage."
+        super().__init__(message)
+
+
+class MultipartUploadNotFoundError(ApplicationError):
+    """Многочастная загрузка в хранилище не найдена или уже закрыта."""
+
+    status_code = HTTPStatus.NOT_FOUND
+    error_code = "multipart_upload_not_found"
+
+    def __init__(self, storage_key: str, upload_id: str) -> None:
+        self.storage_key = storage_key
+        self.upload_id = upload_id
+        super().__init__(f"Multipart upload {upload_id!r} for key {storage_key!r} not found.")
+
+
+class StoragePreconditionFailedError(ApplicationError):
+    """Нарушено предусловие записи/завершения объекта в хранилище."""
+
+    status_code = HTTPStatus.CONFLICT
+    error_code = "storage_precondition_failed"
+
+    def __init__(self, message: str = "Storage precondition failed.") -> None:
+        super().__init__(message)
+
+
+class UploadFinalizationUncertainError(ApplicationError):
+    """Невозможно достоверно определить результат завершения загрузки."""
+
+    status_code = HTTPStatus.CONFLICT
+    error_code = "upload_finalization_uncertain"
+
+    def __init__(self, upload_id: UUID, message: str) -> None:
+        self.upload_id = upload_id
         super().__init__(message)

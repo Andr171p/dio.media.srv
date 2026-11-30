@@ -9,6 +9,11 @@ from src.domain.uploads.models import UploadSession
 from .exceptions import MissingUploadPartError, UploadPartMismatchError, UploadPartSizeMismatchError
 
 
+def _normalize_etag(etag: str) -> str:
+    """S3/MinIO may quote ETags; clients often send them unquoted."""
+    return etag.strip().strip('"')
+
+
 def validate_upload_parts(upload: UploadSession, uploaded_parts: Sequence[UploadedMultipartPart]) -> None:
     """Сравнивает фактическое состояние хранилища с заявленными данными клиента."""
 
@@ -21,7 +26,7 @@ def validate_upload_parts(upload: UploadSession, uploaded_parts: Sequence[Upload
         if (part := parts.get(number)) is None:
             raise MissingUploadPartError(number)
 
-        if part.etag != etag:
+        if _normalize_etag(part.etag) != _normalize_etag(etag):
             raise UploadPartMismatchError(number, expected_etag=etag, actual_etag=part.etag)
 
         if part.size_bytes != (expected_part_size := calculate_expected_part_size(upload, number)):

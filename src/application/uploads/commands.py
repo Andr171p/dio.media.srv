@@ -27,7 +27,7 @@ from src.domain.uploads.exceptions import InvalidUploadStateError, UploadExpired
 
 from .access import read_owned_upload
 from .config import UploadConfig
-from .consts import DEFAULT_CONTENT_TYPE
+from .consts import DEFAULT_CONTENT_TYPE, MAX_EXPIRATION_BATCH_SIZE
 from .dtos import CompleteUploadDTO, CreateUploadDTO, UploadAccess, UploadResponse
 from .exceptions import FileTooLargeError, InvalidUploadModeError, UploadInitializationConflictError
 from .keys import build_staging_key
@@ -371,10 +371,67 @@ async def prepare_upload(
     return UploadAccess(upload=upload, grant=grant), created
 
 
+async def expire_uploads_batch(
+    *,
+    limit: int,
+    upload_repository: UploadSessionRepository,
+    asset_repository: AssetRepository,
+    outbox: OutboxStore,
+    uow: UnitOfWork,
+) -> int:
+    """Помечает просроченные загрузки и инициирует очистку.
+
+    Trade-off: ошибка одного агрегата откатит весь batch.
+    Обеспечивает строгую атомарность и помогает обнаруживать нарушения инвариантов.
+    """
+
+    if not 1 <= limit <= MAX_EXPIRATION_BATCH_SIZE:
+        raise ValueError("Invalid expiration batch size.")
+
+    now = datetime.now(UTC)
+
+    uploads = await upload_repository.find_expired(now=now, limit=limit)
+
+    if not uploads:
+        return 0
+
+    processed = 0
+
+    for upload in uploads:
+        if upload.status not in {UploadStatus.INITIALIZING, UploadStatus.OPEN}:
+            continue
+
+        if not upload.is_expired(now=now):
+            continue
+
+        asset = await get_or_raise_not_found(asset_repository.read, upload.asset_id, Asset)
+
+        if asset.scope != upload.scope:
+            raise InvalidStateError("Upload and asset scopes do not match.")
+
+        if asset.status is not AssetStatus.PENDING:
+            raise InvalidStateError("Expired upload has an unexpected asset status.")
+
+        upload.expire(now=now)
+        asset.request_deletion(now=now)
+
+        await upload_repository.update(upload)
+        await asset_repository.update(asset)
+
+        await save_events_to_outbox(outbox, upload, asset)
+
+        processed += 1
+
+    await uow.commit()
+
+    return processed
+
+
 __all__ = [
     "abort_upload",
     "complete_upload",
     "create_upload",
+    "expire_uploads_batch",
     "initialize_multipart_upload",
     "open_upload",
     "prepare_upload",

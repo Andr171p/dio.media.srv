@@ -9,6 +9,8 @@ include:
     env_file: .env
   - path: docker/cdn.docker-compose.yml
     env_file: .env
+  - path: docker/clamav.docker-compose.yml
+    env_file: .env
 
 networks:
   default:

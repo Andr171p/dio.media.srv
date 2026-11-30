@@ -1,0 +1,18 @@
+services:
+  clamav:
+    image: clamav/clamav:1.5.1_base
+    restart: unless-stopped
+    ports:
+      - "${CLAMAV_PORT:-3310}:3310"
+    volumes:
+      - clamav_data:/var/lib/clamav
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/clamdcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      # Первый старт качает сигнатуры — может занять несколько минут.
+      start_period: 6m
+
+volumes:
+  clamav_data:

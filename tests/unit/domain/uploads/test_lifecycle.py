@@ -104,19 +104,21 @@ def test_expire_before_expiry_forbidden():
     now = fixed_now()
     session = build_open_single_session(now=now, expires_at=now + timedelta(hours=1))
 
-    with pytest.raises(InvalidStateError, match="has not expired yet"):
+    with pytest.raises(InvalidStateError, match="has not expired"):
         session.expire(now=now)
 
 
 @pytest.mark.parametrize(
     "status",
-    [UploadStatus.FINALIZING, UploadStatus.COMPLETED, UploadStatus.ABORTED, UploadStatus.EXPIRED, UploadStatus.FAILED],
+    [UploadStatus.FINALIZING, UploadStatus.COMPLETED, UploadStatus.ABORTED, UploadStatus.FAILED],
 )
 def test_expire_forbidden_outside_initializing_or_open(status):
+    from src.domain.uploads.exceptions import InvalidUploadStateError
+
     now = fixed_now()
     session = build_single_upload_session(status=status, now=now, expires_at=now - timedelta(seconds=1))
 
-    with pytest.raises(InvalidStateError, match="cannot be expired"):
+    with pytest.raises(InvalidUploadStateError):
         session.expire(now=now)
 
 

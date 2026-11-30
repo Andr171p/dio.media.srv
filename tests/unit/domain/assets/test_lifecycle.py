@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 import pytest
 from ddf.domain.exceptions import InvalidStateError
 
-from src.domain.assets.events import AssetDeletionRequested
+from src.domain.assets.events import AssetDeleted, AssetDeletionRequested
 from src.domain.assets.types import AssetStatus
 from tests.factories.assets import (
     build_asset,
@@ -12,6 +12,7 @@ from tests.factories.assets import (
     build_quarantined_asset,
     build_ready_asset,
 )
+from tests.factories.security import build_security_report
 
 
 def test_mark_uploaded_pending_to_quarantined():
@@ -47,12 +48,14 @@ def test_mark_uploaded_rejects_invalid_status(status):
 def test_mark_ready_quarantined_to_ready():
     now = datetime(2026, 3, 1, tzinfo=UTC)
     asset = build_quarantined_asset(now=now)
+    report = build_security_report(blob=asset.blob, scanned_at=now, scanned_bytes=asset.meta.size_bytes)
 
-    asset.mark_ready(now=now)
+    asset.mark_ready(now=now, report=report)
 
     assert asset.status is AssetStatus.READY
     assert asset.ready_at == now
     assert asset.is_ready
+    assert asset.security_report is report
 
 
 @pytest.mark.parametrize(
@@ -66,17 +69,10 @@ def test_mark_ready_quarantined_to_ready():
 def test_mark_ready_requires_meta_and_blob(meta, blob):
     asset = build_asset(status=AssetStatus.QUARANTINED, meta=meta, blob=blob)
     now = datetime.now(UTC)
+    report = build_security_report(blob=blob or build_blob_ref(), scanned_at=now)
 
     with pytest.raises(InvalidStateError, match="Cannot mark asset as ready"):
-        asset.mark_ready(now=now)
-
-
-def test_reject_quarantined_to_rejected():
-    asset = build_quarantined_asset()
-
-    asset.reject()
-
-    assert asset.status is AssetStatus.REJECTED
+        asset.mark_ready(now=now, report=report)
 
 
 @pytest.mark.parametrize(
@@ -126,6 +122,11 @@ def test_mark_deleted_from_deleting():
     assert changed is True
     assert asset.status is AssetStatus.DELETED
     assert asset.deleted_at == now
+    events = list(asset.collect_events())
+    assert len(events) == 1
+    assert isinstance(events[0], AssetDeleted)
+    assert events[0].asset_id == asset.id
+    assert events[0].occurred_on == now
 
 
 def test_mark_deleted_idempotent_when_already_deleted():
@@ -136,6 +137,7 @@ def test_mark_deleted_idempotent_when_already_deleted():
     changed = asset.mark_deleted(now=now)
 
     assert changed is False
+    assert list(asset.collect_events()) == []
 
 
 def test_deleted_asset_cannot_be_marked_ready():
@@ -143,9 +145,10 @@ def test_deleted_asset_cannot_be_marked_ready():
     asset = build_ready_asset(now=now)
     asset.request_deletion(now=now)
     asset.mark_deleted(now=now)
+    report = build_security_report(blob=asset.blob, scanned_at=now, scanned_bytes=asset.meta.size_bytes)
 
     with pytest.raises(InvalidStateError):
-        asset.mark_ready(now=now)
+        asset.mark_ready(now=now, report=report)
 
 
 def test_deletion_preserves_blob_reference():

@@ -1,7 +1,10 @@
 from typing import Any, cast, override
 
+from datetime import datetime
+from uuid import UUID
+
 from ddf.infra.database.sqlalchemy import DataMapper, SqlAlchemyRepository, update_versioned
-from sqlalchemy import ColumnElement
+from sqlalchemy import ColumnElement, select
 
 from src.domain.assets.vo import AssetScope, BlobRef, Checksum, ChecksumAlgorithm
 from src.domain.uploads.models import UploadSession
@@ -117,3 +120,32 @@ class SqlAlchemyUploadSessionRepository(SqlAlchemyRepository[UploadSession, Uplo
     @override
     async def update(self, upload: UploadSession) -> None:
         await update_versioned(self._session, upload, data_mapper=self.data_mapper, model_cls=self.model)
+
+    async def read_by_asset_id(self, asset_id: UUID) -> UploadSession | None:
+        stmt = (
+            select(self.model)
+            .where(self.model.asset_id == asset_id, self.model.deleted_at.is_(None))
+            .limit(1)
+        )
+        result = await self._session.execute(stmt)
+        model = result.scalar_one_or_none()
+        return None if model is None else self.data_mapper.from_model(model)
+
+    async def find_expired(self, *, now: datetime, limit: int) -> tuple[UploadSession, ...]:
+        if limit <= 0:
+            return ()
+
+        stmt = (
+            select(self.model)
+            .where(
+                self.model.deleted_at.is_(None),
+                self.model.status.in_((UploadStatus.INITIALIZING.value, UploadStatus.OPEN.value)),
+                self.model.expires_at <= now,
+            )
+            .order_by(self.model.expires_at.asc(), self.model.id.asc())
+            .limit(limit)
+            .with_for_update(skip_locked=True)
+        )
+        result = await self._session.execute(stmt)
+        models = result.scalars().all()
+        return tuple(self.data_mapper.from_model(model) for model in models)

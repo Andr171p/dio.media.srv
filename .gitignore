@@ -38,6 +38,7 @@ Thumbs.db
 
 ### Local data ###
 .data/
+tests/e2e/.logs/
 .models/
 *.local
 

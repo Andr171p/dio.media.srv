@@ -7,9 +7,10 @@ from ddf.domain.models import AggregateRoot
 
 from src.domain.assets.vo import AssetScope
 
-from .events import UploadCompletionRequested
+from .events import UploadCompletionRequested, UploadExpired
 from .exceptions import (
     InvalidUploadPartsError,
+    InvalidUploadStateError,
     UnexpectedUploadPartsError,
     UploadCompletionConflictError,
     UploadExpiredError,
@@ -115,14 +116,21 @@ class UploadSession(AggregateRoot):
         """Возвращает ``True``, если сессия загрузки истекла к моменту ``now``."""
         return now >= self.expires_at
 
-    def expire(self, *, now: datetime) -> None:
-        if self.status not in {UploadStatus.INITIALIZING, UploadStatus.OPEN}:
-            raise InvalidStateError("Upload session cannot be expired.")
+    def expire(self, *, now: datetime) -> bool:
+        if self.status is UploadStatus.EXPIRED:
+            return False
 
-        if now < self.expires_at:
-            raise InvalidStateError("Upload session has not expired yet.")
+        if self.status not in {UploadStatus.INITIALIZING, UploadStatus.OPEN}:
+            raise InvalidUploadStateError()
+
+        if not self.is_expired(now=now):
+            raise InvalidUploadStateError("Upload session has not expired.")
 
         self.status = UploadStatus.EXPIRED
+
+        self.register_event(UploadExpired(upload_id=self.id, asset_id=self.asset_id, occurred_on=now))
+
+        return True
 
     def fail(self) -> None:
         if self.status not in {UploadStatus.INITIALIZING, UploadStatus.FINALIZING}:
