@@ -66,6 +66,9 @@ class SrvBaseClient:
     async def __refresh_tokens(self) -> _Tokens:
         """Получает новую пару access + refresh, при невалидном refresh аутентифицируется заново."""
 
+        if self._tokens is None:
+            return await self.__authenticate()
+
         payload: dict[str, str] = {"refresh_token": self._tokens.refresh_token.get_secret_value()}
 
         try:

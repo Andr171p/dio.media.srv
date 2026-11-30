@@ -45,10 +45,7 @@ def e2e_stack() -> Iterator[ManagedStack | None]:
 
 @pytest.fixture
 async def e2e_client(e2e_stack: ManagedStack | None) -> AsyncIterator[httpx.AsyncClient]:
-    if e2e_stack is not None:
-        base_url = e2e_stack.base_url
-    else:
-        base_url = getenv("MEDIA_E2E_BASE_URL", "")
+    base_url = e2e_stack.base_url if e2e_stack is not None else getenv("MEDIA_E2E_BASE_URL", "")
     async with httpx.AsyncClient(base_url=base_url, timeout=60.0) as client:
         yield client
 

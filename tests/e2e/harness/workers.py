@@ -31,10 +31,7 @@ class E2EMalwareScanner:
 
     async def scan(self, stream: AsyncIterator[bytes], *, size_bytes: int) -> ScanResult:
         self.calls += 1
-        chunks: list[bytes] = []
-        async for chunk in stream:
-            chunks.append(chunk)
-        payload = b"".join(chunks)
+        payload = b"".join([chunk async for chunk in stream])
         infected = EICAR_MARKER in payload
         return ScanResult(
             verdict=SecurityVerdict.INFECTED if infected else SecurityVerdict.CLEAN,

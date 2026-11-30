@@ -31,17 +31,15 @@ SignFn = Callable[[S3Client, Sequence[int]], Awaitable[list[str]]]
 
 
 async def sign_sequential(client: S3Client, part_numbers: Sequence[int]) -> list[str]:
-    urls: list[str] = []
-    for number in part_numbers:
-        urls.append(
-            await client.create_upload_part_url(
-                storage_key=STORAGE_KEY,
-                upload_id=PROVIDER_UPLOAD_ID,
-                part_number=number,
-                expires_in=600,
-            )
+    return [
+        await client.create_upload_part_url(
+            storage_key=STORAGE_KEY,
+            upload_id=PROVIDER_UPLOAD_ID,
+            part_number=number,
+            expires_in=600,
         )
-    return urls
+        for number in part_numbers
+    ]
 
 
 async def sign_gather(client: S3Client, part_numbers: Sequence[int]) -> list[str]:
@@ -193,10 +191,7 @@ def print_verdict(samples: Sequence[Sample]) -> None:
             f"(best={best_name}, improvement={improvement:.1f}% < 15% decision threshold)."
         )
     else:
-        print(
-            f"Recommendation: consider {best_name} "
-            f"(p95 improvement={improvement:.1f}% over sequential)."
-        )
+        print(f"Recommendation: consider {best_name} (p95 improvement={improvement:.1f}% over sequential).")
 
 
 async def _main() -> None:

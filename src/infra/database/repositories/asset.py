@@ -61,9 +61,7 @@ def security_report_from_json(payload: dict[str, Any] | None) -> SecurityReport 
         scanner_version=payload["scanner_version"],
         policy_version=payload["policy_version"],
         scanned_at=_parse_datetime(payload["scanned_at"]),
-        signature_database_at=(
-            None if signature_database_at is None else _parse_datetime(signature_database_at)
-        ),
+        signature_database_at=(None if signature_database_at is None else _parse_datetime(signature_database_at)),
         scanned_bytes=int(payload.get("scanned_bytes", 0)),
         signature=payload.get("signature"),
         sha256=payload.get("sha256"),
@@ -102,9 +100,7 @@ class AssetMapper(DataMapper[Asset, AssetOrm]):
         meta: FileMeta | None = None
         if model.meta_filename is not None:
             checksum = (
-                ChecksumAlgorithm(model.meta_checksum_algorithm)
-                if model.meta_checksum_algorithm is not None
-                else None
+                ChecksumAlgorithm(model.meta_checksum_algorithm) if model.meta_checksum_algorithm is not None else None
             )
             meta = FileMeta(
                 filename=model.meta_filename,
@@ -135,9 +131,7 @@ class AssetMapper(DataMapper[Asset, AssetOrm]):
             ready_at=model.ready_at,
             deletion_requested_at=model.deletion_requested_at,
             security_report=security_report_from_json(model.security_report),
-            failure_reason=(
-                None if model.failure_reason is None else AssetFailureReason(model.failure_reason)
-            ),
+            failure_reason=(None if model.failure_reason is None else AssetFailureReason(model.failure_reason)),
         )
 
 

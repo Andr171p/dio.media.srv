@@ -77,10 +77,7 @@ async def force_cleanup_due(asset_id: UUID) -> None:
     try:
         async with sessionmaker() as session:
             await session.execute(
-                text(
-                    "UPDATE upload_sessions SET expires_at = now() - interval '1 hour' "
-                    "WHERE asset_id = :asset_id"
-                ),
+                text("UPDATE upload_sessions SET expires_at = now() - interval '1 hour' WHERE asset_id = :asset_id"),
                 {"asset_id": asset_id},
             )
             await session.commit()

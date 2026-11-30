@@ -25,7 +25,7 @@ def _ensure_libmagic() -> None:
                 return "application/octet-stream"
 
         stub.Magic = _Magic
-        stub.from_buffer = lambda *args, **kwargs: "application/octet-stream"
+        stub.from_buffer = lambda *_a, **_k: "application/octet-stream"
         sys.modules["magic"] = stub
 
 

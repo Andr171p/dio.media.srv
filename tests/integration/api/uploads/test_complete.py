@@ -125,7 +125,7 @@ async def test_complete_outbox_atomicity_on_failure(
     upload_id = uuid4()
     await _prepare_and_put_single(api_client, user_headers, upload_id)
 
-    async def failing_save_all(self, *args, **kwargs):  # noqa: ANN001, ARG001
+    async def failing_save_all(self, *args, **kwargs):
         raise RuntimeError("simulated outbox failure")
 
     monkeypatch.setattr(SqlAlchemyOutboxStore, "save_all", failing_save_all)

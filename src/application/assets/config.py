@@ -5,18 +5,20 @@ from datetime import timedelta
 from pydantic import BeforeValidator, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-DEFAULT_INLINE_CONTENT_TYPES: frozenset[str] = frozenset({
-    "image/jpeg",
-    "image/png",
-    "image/webp",
-    "image/gif",
-    "audio/ogg",
-    "audio/mpeg",
-    "audio/wav",
-    "audio/mp4",
-    "video/mp4",
-    "video/webm",
-})
+DEFAULT_INLINE_CONTENT_TYPES: frozenset[str] = frozenset(
+    {
+        "image/jpeg",
+        "image/png",
+        "image/webp",
+        "image/gif",
+        "audio/ogg",
+        "audio/mpeg",
+        "audio/wav",
+        "audio/mp4",
+        "video/mp4",
+        "video/webm",
+    }
+)
 
 
 def _parse_content_types(value: object) -> object:

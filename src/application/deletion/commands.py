@@ -1,4 +1,6 @@
-from collections.abc import AsyncIterator, Callable
+from typing import cast
+
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from contextlib import aclosing
 from datetime import UTC, datetime
 from uuid import UUID
@@ -47,7 +49,7 @@ async def complete_deletion(
 async def _take_matching[T](source: AsyncIterator[T], predicate: Callable[[T], bool], *, limit: int) -> list[T]:
     items: list[T] = []
 
-    async with aclosing(source):
+    async with aclosing(cast(AsyncGenerator[T], source)):
         async for item in source:
             if not predicate(item):
                 continue

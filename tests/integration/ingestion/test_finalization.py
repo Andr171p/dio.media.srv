@@ -60,10 +60,11 @@ async def test_finalize_rejects_when_object_missing(
     from ddf.application.exceptions import NotFoundError
 
     _asset, upload = await seed_finalizing_single_upload(database, s3_client, content=CONTENT)
-    versions = []
-    async for item in s3_client.list_object_versions(prefix=upload.target.blob.key):
-        if item.key == upload.target.blob.key:
-            versions.append(item.version_id)
+    versions = [
+        item.version_id
+        async for item in s3_client.list_object_versions(prefix=upload.target.blob.key)
+        if item.key == upload.target.blob.key
+    ]
     for version_id in versions:
         await s3_client.delete(storage_key=upload.target.blob.key, version_id=version_id)
 

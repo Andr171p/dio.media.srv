@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+from typing import Any
+
 import asyncio
 from collections.abc import AsyncIterator, Sequence
 from contextlib import AsyncExitStack, asynccontextmanager
 from datetime import timedelta
-from typing import Any
 from uuid import UUID
 
 from ddf.application.events import EventPublisher
@@ -37,8 +38,8 @@ from tests.factories.security import FakeMalwareScanner
 
 def _ensure_event_modules_imported() -> None:
     # Registers event types for OutboxProcessor.deserialize_event.
-    import src.domain.assets.events  # noqa: F401
-    import src.domain.uploads.events  # noqa: F401
+    import src.domain.assets.events
+    import src.domain.uploads.events
 
 
 def make_temporal_publisher(client: Client) -> EventPublisher:
@@ -95,10 +96,7 @@ async def drain_outbox(
             failures = list(failed.all())
 
             pending = await session.execute(
-                text(
-                    "SELECT COUNT(*) FROM outbox_messages "
-                    "WHERE processed_at IS NULL AND failed_at IS NULL"
-                ),
+                text("SELECT COUNT(*) FROM outbox_messages WHERE processed_at IS NULL AND failed_at IS NULL"),
             )
             pending_count = int(pending.scalar_one())
 
@@ -189,10 +187,7 @@ async def force_cleanup_due(
 
     async with database() as session:
         await session.execute(
-            text(
-                "UPDATE upload_sessions SET expires_at = now() - interval '1 hour' "
-                "WHERE asset_id = :asset_id"
-            ),
+            text("UPDATE upload_sessions SET expires_at = now() - interval '1 hour' WHERE asset_id = :asset_id"),
             {"asset_id": asset_id},
         )
         await session.commit()

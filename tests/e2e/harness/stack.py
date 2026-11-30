@@ -5,6 +5,7 @@ import socket
 import subprocess
 import sys
 import time
+from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -80,14 +81,12 @@ def _ensure_bucket_versioning() -> None:
         region_name=os.getenv("S3_REGION", "us-east-1"),
         config=Config(signature_version="s3v4"),
     )
-    try:
+    # Bucket may already be versioned or mc may own lifecycle; ingestion will fail loudly if not.
+    with suppress(Exception):
         client.put_bucket_versioning(
             Bucket=bucket,
             VersioningConfiguration={"Status": "Enabled"},
         )
-    except Exception:
-        # Bucket may already be versioned or mc may own lifecycle; ingestion will fail loudly if not.
-        pass
 
 
 @dataclass
@@ -169,7 +168,7 @@ class ManagedStack:
                 response = httpx.get(url, timeout=2.0)
                 if response.status_code == 200:
                     return
-            except Exception as exc:  # noqa: BLE001 — connectivity probe
+            except Exception as exc:
                 last_error = exc
             time.sleep(0.25)
         raise RuntimeError(f"API did not become ready at {url}: {last_error}")
@@ -184,9 +183,7 @@ class ManagedStack:
                     process.kill()
                     process.wait(timeout=5)
         for log_file in self._log_files:
-            try:
+            with suppress(Exception):
                 log_file.close()
-            except Exception:
-                pass
         self._processes.clear()
         self._log_files.clear()

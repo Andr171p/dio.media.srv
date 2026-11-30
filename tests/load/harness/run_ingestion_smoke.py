@@ -33,8 +33,7 @@ def main() -> int:
 
     if not infra_available():
         print(
-            "Compose infra not reachable (Postgres/Temporal/S3). "
-            "Run `docker compose up -d` first.",
+            "Compose infra not reachable (Postgres/Temporal/S3). Run `docker compose up -d` first.",
             file=sys.stderr,
         )
         return 2
@@ -66,10 +65,7 @@ def main() -> int:
                 "READY_TIMEOUT_MS": os.getenv("READY_TIMEOUT_MS", "120000"),
             }
         )
-        print(
-            f"\n=== k6 ingestion-ready shared-iterations "
-            f"vus={vus} iterations={iterations} file={file_size}B ==="
-        )
+        print(f"\n=== k6 ingestion-ready shared-iterations vus={vus} iterations={iterations} file={file_size}B ===")
         completed = subprocess.run(
             [
                 "k6",

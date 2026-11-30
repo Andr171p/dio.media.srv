@@ -24,7 +24,7 @@ deletion_config = DeletionConfig()
 
 expiration_config = ExpirationConfig()
 
-s3_config = S3Config()  # type: ignore[call-arg]
+s3_config = S3Config()
 storage = multipart_storage = s3_client = S3Client(s3_config)
 
 clamav_config = ClamAvConfig()

@@ -1,4 +1,3 @@
-
 class StorageCleanupIncompleteError(Exception):
     """Storage key still requires physical cleanup."""
 

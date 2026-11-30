@@ -46,11 +46,11 @@ async def _read_prefix(
     remaining = max_prefix_bytes
 
     async with aclosing(
-            storage.download_stream(
-                blob.key,
-                chunk_size=min(max_prefix_bytes, _MAX_PREFIX_BYTES),
-                version_id=blob.version_id,
-            )
+        storage.download_stream(
+            blob.key,
+            chunk_size=min(max_prefix_bytes, _MAX_PREFIX_BYTES),
+            version_id=blob.version_id,
+        )
     ) as stream:
         async for chunk in stream:
             if not chunk:

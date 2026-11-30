@@ -19,10 +19,7 @@ class UploadPartMismatchError(ApplicationError):
         self.part_number = part_number
         self.expected_etag = expected_etag
         self.actual_etag = actual_etag
-        message = (
-            f"Multipart upload part {part_number} ETag mismatch: "
-            f"expected {expected_etag!r}, got {actual_etag!r}."
-        )
+        message = f"Multipart upload part {part_number} ETag mismatch: expected {expected_etag!r}, got {actual_etag!r}."
         super().__init__(message)
 
 

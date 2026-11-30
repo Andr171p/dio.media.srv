@@ -101,10 +101,7 @@ async def prepare_put_complete(
 async def count_pending_outbox(sessionmaker: async_sessionmaker[AsyncSession]) -> int:
     async with sessionmaker() as session:
         result = await session.execute(
-            text(
-                "SELECT COUNT(*) FROM outbox_messages "
-                "WHERE processed_at IS NULL AND failed_at IS NULL"
-            ),
+            text("SELECT COUNT(*) FROM outbox_messages WHERE processed_at IS NULL AND failed_at IS NULL"),
         )
         return int(result.scalar_one())
 

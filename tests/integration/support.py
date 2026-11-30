@@ -132,8 +132,8 @@ def accepted_file_meta(upload: UploadSession, *, content_type: str | None = None
 
 
 async def list_version_ids(storage: S3Client, storage_key: str) -> list[str]:
-    versions: list[str] = []
-    async for item in storage.list_object_versions(prefix=storage_key):
-        if item.key == storage_key and item.version_id is not None:
-            versions.append(item.version_id)
-    return versions
+    return [
+        item.version_id
+        async for item in storage.list_object_versions(prefix=storage_key)
+        if item.key == storage_key and item.version_id is not None
+    ]
