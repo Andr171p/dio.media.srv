@@ -228,6 +228,8 @@ markers = [
     "e2e: end-to-end tests",
     "security: security regression tests",
     "concurrency: concurrent execution tests",
+    "resilience: fault injection and recovery tests",
+    "replay: temporal workflow compatibility tests",
     "slow: long-running tests",
 ]
 

@@ -14,7 +14,7 @@ from uuid import UUID
 from ddf.domain.exceptions import InvalidStateError
 from ddf.domain.models import AggregateRoot
 
-from .events import AssetDeletionRequested, AssetReady, AssetRejected
+from .events import AssetDeleted, AssetDeletionRequested, AssetReady, AssetRejected
 from .security import SecurityReport, SecurityVerdict
 from .types import AssetFailureReason, AssetStatus
 from .vo import AssetScope, BlobRef, FileMeta
@@ -125,6 +125,8 @@ class Asset(AggregateRoot):
 
         self.status = AssetStatus.DELETED
         self.deleted_at = now
+
+        self.register_event(AssetDeleted(asset_id=self.id, occurred_on=now))
 
         return True
 

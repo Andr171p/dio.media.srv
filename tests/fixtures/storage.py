@@ -59,11 +59,15 @@ class MediaMinioContainer(DockerContainer):
 
 @pytest.fixture(scope="session")
 def storage_container() -> Iterator[MediaMinioContainer]:
+    from minio.commonconfig import ENABLED
+    from minio.versioningconfig import VersioningConfig
+
     container = MediaMinioContainer()
     with container:
         client = container.get_client()
         if not client.bucket_exists(TEST_BUCKET):
             client.make_bucket(TEST_BUCKET)
+        client.set_bucket_versioning(TEST_BUCKET, VersioningConfig(ENABLED))
         yield container
 
 
@@ -82,10 +86,10 @@ def s3_config(storage_container: MediaMinioContainer) -> S3Config:
 
 @pytest.fixture
 def storage_bucket(storage_container: MediaMinioContainer) -> str:
-    """Очищает объекты бакета между тестами."""
+    """Очищает все версии объектов бакета между тестами."""
     client = storage_container.get_client()
-    for obj in client.list_objects(TEST_BUCKET, recursive=True):
-        client.remove_object(TEST_BUCKET, obj.object_name)
+    for obj in client.list_objects(TEST_BUCKET, recursive=True, include_version=True):
+        client.remove_object(TEST_BUCKET, obj.object_name, version_id=obj.version_id)
     return TEST_BUCKET
 
 

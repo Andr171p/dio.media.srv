@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from temporalio import workflow
+from temporalio.exceptions import ApplicationError
 
 with workflow.unsafe.imports_passed_through():
     from src.application.uploads.consts import MAX_EXPIRATION_BATCH_SIZE
@@ -15,10 +16,10 @@ class ExpireUploadsWorkflow:
     @workflow.run
     async def run(self, request: ExpirationInput) -> None:
         if not 1 <= request.batch_size <= MAX_EXPIRATION_BATCH_SIZE:
-            raise ValueError("Invalid batch size.")
+            raise ApplicationError("Invalid batch size.", type="InvalidExpirationInput", non_retryable=True)
 
         if request.max_batches <= 0:
-            raise ValueError("Invalid batch count.")
+            raise ApplicationError("Invalid batch count.", type="InvalidExpirationInput", non_retryable=True)
 
         for _ in range(request.max_batches):
             processed = await workflow.execute_activity(

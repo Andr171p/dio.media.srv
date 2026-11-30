@@ -1,12 +1,73 @@
-from typing import override
+from typing import Any, override
+
+from datetime import UTC, datetime
 
 from ddf.infra.database.sqlalchemy import DataMapper, SqlAlchemyRepository, update_versioned
 from sqlalchemy import ColumnElement
 
 from src.domain.assets.models import Asset
-from src.domain.assets.types import AssetStatus
+from src.domain.assets.security import SecurityReport, SecurityVerdict
+from src.domain.assets.types import AssetFailureReason, AssetStatus
 from src.domain.assets.vo import AssetScope, BlobRef, ChecksumAlgorithm, FileMeta
 from src.infra.database.models import AssetOrm
+
+
+def _parse_datetime(value: str) -> datetime:
+    parsed = datetime.fromisoformat(value)
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        return parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC)
+
+
+def security_report_to_json(report: SecurityReport | None) -> dict[str, Any] | None:
+    if report is None:
+        return None
+
+    return {
+        "blob": {
+            "storage_id": report.blob.storage_id,
+            "key": report.blob.key,
+            "version_id": report.blob.version_id,
+        },
+        "verdict": report.verdict.value,
+        "scanner": report.scanner,
+        "scanner_version": report.scanner_version,
+        "policy_version": report.policy_version,
+        "scanned_at": report.scanned_at.isoformat(),
+        "signature_database_at": (
+            None if report.signature_database_at is None else report.signature_database_at.isoformat()
+        ),
+        "scanned_bytes": report.scanned_bytes,
+        "signature": report.signature,
+        "sha256": report.sha256,
+    }
+
+
+def security_report_from_json(payload: dict[str, Any] | None) -> SecurityReport | None:
+    if payload is None:
+        return None
+
+    blob_payload = payload["blob"]
+    signature_database_at = payload.get("signature_database_at")
+
+    return SecurityReport(
+        blob=BlobRef(
+            storage_id=blob_payload["storage_id"],
+            key=blob_payload["key"],
+            version_id=blob_payload.get("version_id"),
+        ),
+        verdict=SecurityVerdict(payload["verdict"]),
+        scanner=payload["scanner"],
+        scanner_version=payload["scanner_version"],
+        policy_version=payload["policy_version"],
+        scanned_at=_parse_datetime(payload["scanned_at"]),
+        signature_database_at=(
+            None if signature_database_at is None else _parse_datetime(signature_database_at)
+        ),
+        scanned_bytes=int(payload.get("scanned_bytes", 0)),
+        signature=payload.get("signature"),
+        sha256=payload.get("sha256"),
+    )
 
 
 class AssetMapper(DataMapper[Asset, AssetOrm]):
@@ -31,6 +92,8 @@ class AssetMapper(DataMapper[Asset, AssetOrm]):
             blob_storage_id=None if blob is None else blob.storage_id,
             blob_key=None if blob is None else blob.key,
             blob_version_id=None if blob is None else blob.version_id,
+            security_report=security_report_to_json(entity.security_report),
+            failure_reason=None if entity.failure_reason is None else entity.failure_reason.value,
             ready_at=entity.ready_at,
             deletion_requested_at=entity.deletion_requested_at,
         )
@@ -71,6 +134,10 @@ class AssetMapper(DataMapper[Asset, AssetOrm]):
             blob=blob,
             ready_at=model.ready_at,
             deletion_requested_at=model.deletion_requested_at,
+            security_report=security_report_from_json(model.security_report),
+            failure_reason=(
+                None if model.failure_reason is None else AssetFailureReason(model.failure_reason)
+            ),
         )
 
 

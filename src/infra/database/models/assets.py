@@ -1,8 +1,10 @@
+from typing import Any
 from uuid import UUID
 
 from ddf.infra.database.sqlalchemy import Base, EntityMixin
 from ddf.infra.database.sqlalchemy.types import DatetimeTzNull, Str255, UuidNull
 from sqlalchemy import BigInteger, Index, String, Text, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -25,6 +27,9 @@ class AssetOrm(Base, EntityMixin, VersionedMixin):
     blob_storage_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     blob_key: Mapped[str | None] = mapped_column(Text, nullable=True)
     blob_version_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
+    security_report: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    failure_reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     ready_at: Mapped[DatetimeTzNull]
     deletion_requested_at: Mapped[DatetimeTzNull]
