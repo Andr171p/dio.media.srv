@@ -1,9 +1,10 @@
 from datetime import timedelta
+from uuid import UUID
 
 from temporalio import workflow
 
 with workflow.unsafe.imports_passed_through():
-    from src.infra.temporal.contracts import DeletionInput, DeletionPlan
+    from src.application.deletion import DeletionPlan
     from src.infra.temporal.names import ActivityName
     from src.infra.temporal.policies import PERSISTENCE_RETRY, STORAGE_RETRY
     from src.infra.temporal.queues import CORE_QUEUE, STORAGE_QUEUE
@@ -12,10 +13,10 @@ with workflow.unsafe.imports_passed_through():
 @workflow.defn(name="media.asset.deletion")
 class AssetDeletionWorkflow:
     @workflow.run
-    async def run(self, request: DeletionInput) -> None:
+    async def run(self, asset_id: UUID) -> None:
         plan = await workflow.execute_activity(
             ActivityName.PREPARE_DELETION,
-            request,
+            asset_id,
             result_type=DeletionPlan,
             task_queue=CORE_QUEUE,
             start_to_close_timeout=timedelta(seconds=30),
@@ -33,7 +34,7 @@ class AssetDeletionWorkflow:
 
         await workflow.execute_activity(
             ActivityName.DELETE_OBJECTS,
-            request,
+            plan,
             task_queue=STORAGE_QUEUE,
             start_to_close_timeout=timedelta(minutes=5),
             schedule_to_close_timeout=timedelta(hours=1),
@@ -43,7 +44,7 @@ class AssetDeletionWorkflow:
 
         await workflow.execute_activity(
             ActivityName.COMPLETE_DELETION,
-            request,
+            asset_id,
             task_queue=CORE_QUEUE,
             start_to_close_timeout=timedelta(seconds=30),
             schedule_to_close_timeout=timedelta(minutes=5),
