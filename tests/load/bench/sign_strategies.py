@@ -5,7 +5,7 @@
 
 Переменные окружения (опционально):
     S3_ENDPOINT_URL, S3_ACCESS_KEY, S3_SECRET_KEY, S3_BUCKET
-Если endpoint не задан — поднимается MinIO через testcontainers.
+Если endpoint не задан — поднимается RustFS через testcontainers.
 """
 
 from __future__ import annotations
@@ -205,18 +205,21 @@ async def _main() -> None:
         print_verdict(samples)
         return
 
-    from testcontainers.minio import MinioContainer
+    from tests.fixtures.storage import TEST_ACCESS_KEY, TEST_BUCKET, TEST_SECRET_KEY, MediaRustfsContainer
 
-    print("S3 env not set — starting MinIO testcontainer")
-    with MinioContainer(access_key="media", secret_key="media-test-secret") as minio:
-        endpoint = minio.get_config()["endpoint"]
-        minio.get_client().make_bucket("media-originals")
+    print("S3 env not set — starting RustFS testcontainer")
+    with MediaRustfsContainer() as rustfs:
+        client_admin = rustfs.get_client()
+        buckets = {bucket["Name"] for bucket in client_admin.list_buckets().get("Buckets", [])}
+        if TEST_BUCKET not in buckets:
+            client_admin.create_bucket(Bucket=TEST_BUCKET)
+        endpoint = rustfs.get_config()["endpoint"]
         client = S3Client(
             S3Config(
-                access_key="media",
-                secret_key="media-test-secret",
+                access_key=TEST_ACCESS_KEY,
+                secret_key=TEST_SECRET_KEY,
                 endpoint_url=f"http://{endpoint}",
-                bucket="media-originals",
+                bucket=TEST_BUCKET,
                 region="us-east-1",
                 addressing_style="path",
             )

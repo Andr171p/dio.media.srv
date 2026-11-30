@@ -26,7 +26,7 @@ async def put_to_presigned(
     *,
     extra_headers: dict[str, str] | None = None,
 ) -> str:
-    """PUT bytes to a presigned S3/MinIO URL (uses a real HTTP client, not the ASGI test client)."""
+    """PUT bytes to a presigned S3 URL (uses a real HTTP client, not the ASGI test client)."""
     headers: dict[str, str] = {}
     if content_type is not None:
         headers["Content-Type"] = content_type

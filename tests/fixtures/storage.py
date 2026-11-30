@@ -1,50 +1,65 @@
 from collections.abc import Iterator
 
 import pytest
+from botocore.client import BaseClient
+from botocore.config import Config
+from botocore.session import Session
 from ddf.infra.s3 import S3Client, S3Config
-from minio import Minio
 from testcontainers.core.container import DockerContainer
-from testcontainers.core.wait_strategies import LogMessageWaitStrategy
+from testcontainers.core.wait_strategies import (
+    CompositeWaitStrategy,
+    HttpWaitStrategy,
+    LogMessageWaitStrategy,
+)
 
 TEST_BUCKET = "media-originals"
 TEST_ACCESS_KEY = "media"
 TEST_SECRET_KEY = "media-test-secret"
-MINIO_IMAGE = "minio/minio:latest"
-MINIO_PORT = 9000
+RUSTFS_IMAGE = "rustfs/rustfs:1.0.1"
+RUSTFS_PORT = 9000
 
 
-class MediaMinioContainer(DockerContainer):
-    """MinIO for integration tests — log-based wait avoids flaky HTTP/port readiness on Windows."""
+class MediaRustfsContainer(DockerContainer):
+    """RustFS for integration tests — same image family as local compose."""
 
     def __init__(
         self,
         *,
-        image: str = MINIO_IMAGE,
+        image: str = RUSTFS_IMAGE,
         access_key: str = TEST_ACCESS_KEY,
         secret_key: str = TEST_SECRET_KEY,
-        port: int = MINIO_PORT,
+        port: int = RUSTFS_PORT,
     ) -> None:
+        # Log wait first: on Docker Desktop ports may not be mapped the instant the
+        # container is "running", so bare HttpWaitStrategy fails early.
         super().__init__(
             image,
-            _wait_strategy=LogMessageWaitStrategy("Object Storage Server"),
+            _wait_strategy=CompositeWaitStrategy(
+                LogMessageWaitStrategy("Starting: /usr/bin/rustfs"),
+                HttpWaitStrategy(port, path="/health"),
+            ),
         )
         self.port = port
         self.access_key = access_key
         self.secret_key = secret_key
         self.with_exposed_ports(port)
-        self.with_env("MINIO_ROOT_USER", access_key)
-        self.with_env("MINIO_ROOT_PASSWORD", secret_key)
-        self.with_command(f"server /data --address :{port}")
+        self.with_env("RUSTFS_ACCESS_KEY", access_key)
+        self.with_env("RUSTFS_SECRET_KEY", secret_key)
+        self.with_env("RUSTFS_VOLUMES", "/data")
+        self.with_env("RUSTFS_ADDRESS", f":{port}")
+        self.with_env("RUSTFS_CONSOLE_ENABLE", "false")
 
-    def get_client(self, **kwargs: object) -> Minio:
-        host_ip = self.get_container_host_ip()
-        exposed_port = self.get_exposed_port(self.port)
-        return Minio(
-            endpoint=f"{host_ip}:{exposed_port}",
-            access_key=self.access_key,
-            secret_key=self.secret_key,
-            secure=False,
-            **kwargs,
+    def get_url(self) -> str:
+        return f"http://{self.get_container_host_ip()}:{self.get_exposed_port(self.port)}"
+
+    def get_client(self) -> BaseClient:
+        return Session().create_client(
+            "s3",
+            endpoint_url=self.get_url(),
+            aws_access_key_id=self.access_key,
+            aws_secret_access_key=self.secret_key,
+            region_name="us-east-1",
+            config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
         )
 
     def get_config(self) -> dict[str, str]:
@@ -58,21 +73,22 @@ class MediaMinioContainer(DockerContainer):
 
 
 @pytest.fixture(scope="session")
-def storage_container() -> Iterator[MediaMinioContainer]:
-    from minio.commonconfig import ENABLED
-    from minio.versioningconfig import VersioningConfig
-
-    container = MediaMinioContainer()
+def storage_container() -> Iterator[MediaRustfsContainer]:
+    container = MediaRustfsContainer()
     with container:
         client = container.get_client()
-        if not client.bucket_exists(TEST_BUCKET):
-            client.make_bucket(TEST_BUCKET)
-        client.set_bucket_versioning(TEST_BUCKET, VersioningConfig(ENABLED))
+        buckets = {bucket["Name"] for bucket in client.list_buckets().get("Buckets", [])}
+        if TEST_BUCKET not in buckets:
+            client.create_bucket(Bucket=TEST_BUCKET)
+        client.put_bucket_versioning(
+            Bucket=TEST_BUCKET,
+            VersioningConfiguration={"Status": "Enabled"},
+        )
         yield container
 
 
 @pytest.fixture(scope="session")
-def s3_config(storage_container: MediaMinioContainer) -> S3Config:
+def s3_config(storage_container: MediaRustfsContainer) -> S3Config:
     endpoint = storage_container.get_config()["endpoint"]
     return S3Config(
         access_key=TEST_ACCESS_KEY,
@@ -85,11 +101,17 @@ def s3_config(storage_container: MediaMinioContainer) -> S3Config:
 
 
 @pytest.fixture
-def storage_bucket(storage_container: MediaMinioContainer) -> str:
+def storage_bucket(storage_container: MediaRustfsContainer) -> str:
     """Очищает все версии объектов бакета между тестами."""
     client = storage_container.get_client()
-    for obj in client.list_objects(TEST_BUCKET, recursive=True, include_version=True):
-        client.remove_object(TEST_BUCKET, obj.object_name, version_id=obj.version_id)
+    paginator = client.get_paginator("list_object_versions")
+    for page in paginator.paginate(Bucket=TEST_BUCKET):
+        to_delete = [
+            {"Key": item["Key"], "VersionId": item["VersionId"]}
+            for item in (*page.get("Versions", ()), *page.get("DeleteMarkers", ()))
+        ]
+        if to_delete:
+            client.delete_objects(Bucket=TEST_BUCKET, Delete={"Objects": to_delete, "Quiet": True})
     return TEST_BUCKET
 
 
