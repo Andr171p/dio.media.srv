@@ -11,12 +11,16 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.application.assets import AssetRepository
 from src.application.uploads import UploadSessionRepository
+from src.infra.clamav import ClamAvClient, ClamAvConfig
 from src.infra.database.connection import create_database
 from src.infra.database.repositories import SqlAlchemyAssetRepository, SqlAlchemyUploadSessionRepository
 from src.infra.outbox import OUTBOX_CHANNEL
 
 s3_config = S3Config()  # type: ignore[call-arg]
 storage = multipart_storage = s3_client = S3Client(s3_config)
+
+clamav_config = ClamAvConfig()
+scanner = clamav_client = ClamAvClient(clamav_config)
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,6 +90,7 @@ __all__ = [
     "WorkerDeps",
     "get_worker_deps",
     "multipart_storage",
+    "scanner",
     "session_factory",
     "storage",
     "worker_deps_scope",

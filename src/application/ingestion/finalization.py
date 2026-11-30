@@ -100,6 +100,7 @@ async def finalize_multipart_upload(
             return meta
 
         raise UploadFinalizationUncertainError(
+            upload.id,
             "Cannot establish the result of multipart completion.",
         ) from None
 
