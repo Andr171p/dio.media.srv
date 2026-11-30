@@ -18,3 +18,11 @@ class UploadCompletionRequested(Event):
     event_type: ClassVar[str] = "upload.completion_requested"
 
     upload_id: UUID
+
+
+@dataclass(frozen=True, kw_only=True)
+class UploadExpired(Event):
+    event_type: ClassVar[str] = "upload.expired"
+
+    upload_id: UUID
+    asset_id: UUID

@@ -45,3 +45,9 @@ class IngestionFailure:
     upload_id: UUID
     stage: IngestionStage
     error_type: str
+
+
+@dataclass(frozen=True, slots=True)
+class ExpirationInput:
+    batch_size: int = 100
+    max_batches: int = 20

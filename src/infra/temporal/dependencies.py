@@ -11,13 +11,15 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.application.assets import AssetRepository
 from src.application.deletion import DeletionConfig
-from src.application.uploads import UploadSessionRepository
+from src.application.uploads import ExpirationConfig, UploadSessionRepository
 from src.infra.clamav import ClamAvClient, ClamAvConfig
 from src.infra.database.connection import create_database
 from src.infra.database.repositories import SqlAlchemyAssetRepository, SqlAlchemyUploadSessionRepository
 from src.infra.outbox import OUTBOX_CHANNEL
 
 deletion_config = DeletionConfig()
+
+expiration_config = ExpirationConfig()
 
 s3_config = S3Config()  # type: ignore[call-arg]
 storage = multipart_storage = s3_client = S3Client(s3_config)
@@ -92,6 +94,7 @@ async def worker_deps_scope() -> AsyncIterator[WorkerDeps]:
 __all__ = [
     "WorkerDeps",
     "deletion_config",
+    "expiration_config",
     "get_worker_deps",
     "multipart_storage",
     "scanner",

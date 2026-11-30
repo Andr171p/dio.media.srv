@@ -33,3 +33,14 @@ class UploadConfig(BaseSettings):
         default=timedelta(minutes=10),
         description="Время жизни пред-подписанного URL",
     )
+
+
+class ExpirationConfig(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="EXPIRATION_")
+
+    batch_size: PositiveInt = Field(default=100, le=1000)
+    max_batches: PositiveInt = Field(default=20)
+    schedule_interval: timedelta = Field(
+        default=timedelta(minutes=1),
+        description="Периодичность запуска очистки истёкших сессий",
+    )
