@@ -54,3 +54,21 @@ export function batchGetAssets(assetIds) {
     },
   );
 }
+
+export function getAsset(assetId) {
+  return http.get(`${BASE_URL}/api/user/v1/assets/${assetId}`, {
+    headers: authHeaders(),
+    tags: { name: "get_asset" },
+  });
+}
+
+export function putPresigned(url, body, contentType) {
+  const headers = {};
+  if (contentType) {
+    headers["Content-Type"] = contentType;
+  }
+  return http.put(url, body, {
+    headers,
+    tags: { name: "presigned_put" },
+  });
+}

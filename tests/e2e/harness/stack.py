@@ -1,0 +1,192 @@
+from __future__ import annotations
+
+import os
+import socket
+import subprocess
+import sys
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import httpx
+
+from tests.e2e.harness.env import ROOT, apply_e2e_env
+
+DEFAULT_HOST = "127.0.0.1"
+DEFAULT_PORT = int(os.getenv("MEDIA_E2E_PORT", "18080"))
+LOG_DIR = ROOT / "tests" / "e2e" / ".logs"
+
+
+def _port_open(host: str, port: int, *, timeout: float = 0.5) -> bool:
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def infra_available() -> bool:
+    """True when compose Postgres + Temporal (+ optional S3) look reachable."""
+    apply_e2e_env()
+    pg_port = int(os.getenv("POSTGRES_PORT", "5435"))
+    temporal = os.getenv("TEMPORAL_ADDRESS", "localhost:7233")
+    temporal_host, _, temporal_port_s = temporal.partition(":")
+    temporal_port = int(temporal_port_s or "7233")
+    s3_url = os.getenv("S3_ENDPOINT_URL", "http://localhost:9000")
+    s3_host = "localhost"
+    s3_port = 9000
+    if "://" in s3_url:
+        from urllib.parse import urlparse
+
+        parsed = urlparse(s3_url)
+        s3_host = parsed.hostname or "localhost"
+        s3_port = parsed.port or 9000
+
+    return (
+        _port_open("127.0.0.1", pg_port)
+        and _port_open(temporal_host or "127.0.0.1", temporal_port)
+        and _port_open(s3_host, s3_port)
+    )
+
+
+def _run_alembic() -> None:
+    from alembic import command
+    from alembic.config import Config
+    from ddf.infra.database.sqlalchemy import PostgresConfig
+
+    apply_e2e_env()
+    pg = PostgresConfig()
+    config = Config(str(ROOT / "alembic.ini"))
+    config.set_main_option("sqlalchemy.url", pg.uri.replace("+asyncpg", ""))
+    command.upgrade(config, "head")
+
+
+def _ensure_bucket_versioning() -> None:
+    """Best-effort: originals bucket must be versioned for immutable ingestion."""
+    apply_e2e_env()
+    try:
+        import boto3
+        from botocore.client import Config
+    except ImportError:
+        return
+
+    endpoint = os.getenv("S3_ENDPOINT_URL", "http://localhost:9000")
+    bucket = os.getenv("S3_BUCKET", "media-originals")
+    client = boto3.client(
+        "s3",
+        endpoint_url=endpoint,
+        aws_access_key_id=os.getenv("S3_ACCESS_KEY", "media"),
+        aws_secret_access_key=os.getenv("S3_SECRET_KEY", "media-dev-secret"),
+        region_name=os.getenv("S3_REGION", "us-east-1"),
+        config=Config(signature_version="s3v4"),
+    )
+    try:
+        client.put_bucket_versioning(
+            Bucket=bucket,
+            VersioningConfiguration={"Status": "Enabled"},
+        )
+    except Exception:
+        # Bucket may already be versioned or mc may own lifecycle; ingestion will fail loudly if not.
+        pass
+
+
+@dataclass
+class ManagedStack:
+    base_url: str
+    token: str = "e2e-managed-token"
+    namespace: str = "e2e"
+    host: str = DEFAULT_HOST
+    port: int = DEFAULT_PORT
+    _processes: list[subprocess.Popen[bytes]] = field(default_factory=list)
+    _log_files: list = field(default_factory=list)
+
+    @property
+    def headers(self) -> dict[str, str]:
+        return {
+            "Authorization": f"Bearer {self.token}",
+            "X-Media-Namespace": self.namespace,
+            "Content-Type": "application/json",
+        }
+
+    def _spawn(self, args: list[str], log_name: str) -> subprocess.Popen[bytes]:
+        LOG_DIR.mkdir(parents=True, exist_ok=True)
+        log_path = LOG_DIR / log_name
+        log_file = log_path.open("wb")
+        env = os.environ.copy()
+        env.setdefault("S3_BUCKET", env.get("S3_ORIGINALS_BUCKET", "media-originals"))
+        env.setdefault("SRV_IAM_BASE_URL", "http://127.0.0.1:9")
+        env.setdefault("UPLOAD_MULTIPART_THRESHOLD_BYTES", str(5 * 1024 * 1024))
+        env.setdefault("UPLOAD_MULTIPART_PART_SIZE_BYTES", str(5 * 1024 * 1024))
+        process = subprocess.Popen(
+            args,
+            cwd=str(ROOT),
+            env=env,
+            stdout=log_file,
+            stderr=subprocess.STDOUT,
+        )
+        self._processes.append(process)
+        self._log_files.append(log_file)
+        return process
+
+    def start(self) -> None:
+        apply_e2e_env()
+        _run_alembic()
+        _ensure_bucket_versioning()
+        # Re-apply after alembic/other imports so child env inherits compose credentials.
+        apply_e2e_env()
+
+        self._spawn(
+            [
+                sys.executable,
+                "-m",
+                "uvicorn",
+                "tests.e2e.harness.app:app",
+                "--host",
+                self.host,
+                "--port",
+                str(self.port),
+                "--log-level",
+                "info",
+            ],
+            "api.log",
+        )
+        self._spawn([sys.executable, "-m", "tests.e2e.harness.workers"], "workers.log")
+        self._spawn([sys.executable, "-m", "tests.e2e.harness.relay"], "relay.log")
+        self._wait_api()
+
+    def _wait_api(self, *, timeout: float = 60.0) -> None:
+        deadline = time.monotonic() + timeout
+        url = f"{self.base_url}/openapi.json"
+        last_error: Exception | None = None
+        while time.monotonic() < deadline:
+            for process in self._processes:
+                if process.poll() is not None:
+                    raise RuntimeError(
+                        f"Managed E2E process exited early (pid={process.pid}, code={process.returncode}). "
+                        f"See logs in {LOG_DIR}"
+                    )
+            try:
+                response = httpx.get(url, timeout=2.0)
+                if response.status_code == 200:
+                    return
+            except Exception as exc:  # noqa: BLE001 — connectivity probe
+                last_error = exc
+            time.sleep(0.25)
+        raise RuntimeError(f"API did not become ready at {url}: {last_error}")
+
+    def stop(self) -> None:
+        for process in self._processes:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=5)
+        for log_file in self._log_files:
+            try:
+                log_file.close()
+            except Exception:
+                pass
+        self._processes.clear()
+        self._log_files.clear()
