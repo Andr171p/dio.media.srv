@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
 
@@ -44,3 +45,15 @@ class IngestionFailure:
     upload_id: UUID
     stage: IngestionStage
     error_type: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DeletionInput:
+    asset_id: UUID
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DeletionPlan:
+    asset_id: UUID
+    cleanup_not_before: datetime
+    already_deleted: bool = False
