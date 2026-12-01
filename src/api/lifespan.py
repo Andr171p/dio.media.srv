@@ -1,14 +1,34 @@
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 
 from ddf.infra.cache import InMemoryCache
+from ddf.infra.logging import LoggingConfig, configure_logging
 from fastapi import FastAPI
 
+from src.api.dependencies import db, storage
+from src.api.health import health_state
 from src.application.auth import Auth
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    # noinspection PyUnresolvedReferences
-    app.state.auth_cache = InMemoryCache[Auth]()
-    yield
+    async with AsyncExitStack() as cleanup:
+        # noinspection PyUnresolvedReferences
+        runtime = app.state.observability
+        if runtime is not None:
+            cleanup.callback(runtime.shutdown)
+
+        cleanup.push_async_callback(db.engine.dispose)
+        cleanup.push_async_callback(storage.s3_client.close)
+
+        logging_config = LoggingConfig()
+        configure_logging(logging_config)
+
+        # noinspection PyUnresolvedReferences
+        app.state.auth_cache = InMemoryCache[Auth]()
+        health_state.draining = False
+        health_state.mark_started()
+        try:
+            yield
+        finally:
+            health_state.begin_shutdown()

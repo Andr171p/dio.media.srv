@@ -3,6 +3,7 @@ import asyncio
 from temporalio.client import Client
 from temporalio.worker import Worker
 
+from src.bootstrap.observability import process_observability
 from src.bootstrap.schedules import ensure_schedules
 from src.infra.temporal.activities import deletion as deletion_activities
 from src.infra.temporal.activities import ingestion as ingestion_activities
@@ -12,11 +13,7 @@ from src.infra.temporal.client import connect
 from src.infra.temporal.config import TemporalConfig
 from src.infra.temporal.dependencies import worker_deps_scope
 from src.infra.temporal.queues import CORE_QUEUE, SECURITY_QUEUE, STORAGE_QUEUE
-from src.infra.temporal.workflows import (
-    AssetDeletionWorkflow,
-    AssetIngestionWorkflow,
-    ExpireUploadsWorkflow,
-)
+from src.infra.temporal.workflows import AssetDeletionWorkflow, AssetIngestionWorkflow, ExpireUploadsWorkflow
 
 
 def create_workers(client: Client, *, config: TemporalConfig) -> tuple[Worker, Worker, Worker]:
@@ -83,7 +80,8 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    with process_observability():
+        asyncio.run(main())
 
 
 __all__ = ["create_workers", "main", "run_workers"]
