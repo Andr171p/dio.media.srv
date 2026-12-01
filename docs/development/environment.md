@@ -33,7 +33,7 @@ uv sync
 uv run alembic upgrade head
 
 # API (ASGI entrypoint: src.api:app)
-uv run uvicorn src.api:app --host 0.0.0.0 --port 8000 --reload
+uv run uvicorn src.api:app --host 0.0.0.0 --port 8000 --no-access-log --reload
 
 # Temporal workers и outbox relay — в отдельных терминалах
 uv run python -m src.bootstrap.workers
@@ -42,7 +42,7 @@ uv run python -m src.bootstrap.outbox
 
 OpenAPI: http://localhost:8000/docs
 
-В Docker/CI тот же entrypoint: `uvicorn src.api:app --host 0.0.0.0 --port 8000` (без `--reload`).
+В Docker/CI тот же entrypoint: `uvicorn src.api:app --host 0.0.0.0 --port 8000 --no-access-log` (без `--reload`).
 
 ### Контейнер приложения
 
@@ -64,6 +64,14 @@ docker run --rm --env-file .env.container dio-media-srv:local python -m src.boot
 Подготовьте `.env.container` с адресами PostgreSQL, S3, Temporal, ClamAV и IAM, доступными из контейнера. Если инфраструктура работает в Compose, подключите контейнер к её сети и используйте имена сервисов и внутренние порты.
 
 GitHub Actions собирает и сканирует образ в PR. После успешного Python CI на `main` workflow публикует candidate в GHCR и указывает ссылку по digest в сводке запуска.
+
+### Health и телеметрия
+
+- `/health/live` проверяет, что API отвечает.
+- `/health/startup` возвращает 200 после запуска приложения.
+- `/health/ready` проверяет PostgreSQL и доступ к бакету `S3_BUCKET` через `HeadBucket`. До запуска, во время остановки или при недоступности зависимости endpoint возвращает 503.
+
+DDF добавляет `X-Request-ID` к ответам API. Для JSON-логов передайте `LOG_FORMAT=json` всем процессам. Чтобы включить экспорт трейсов и метрик, задайте `OBSERVABILITY_ENABLED=true`, `OTEL_SERVICE_NAME` и `OTEL_EXPORTER_OTLP_ENDPOINT` с адресом HTTP-приёмника OTLP. Используйте отдельное имя для API, воркеров и relay. При выключенной телеметрии OpenTelemetry providers не создаются. Health-запросы исключены из трассировки FastAPI.
 
 ## Архитектура storage / CDN
 
