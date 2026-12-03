@@ -46,6 +46,24 @@ jobs:
       component: media
       publish: true
 
+  # Requires repository secret DEPLOYMENT_TOKEN (dios-deployments PR / dispatch).
+  # dios-ci consumers never float on @main / @v1 — pin promote-artifact SHA.
+  promote:
+    name: Promote Stage
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [python, docker-publish]
+    permissions:
+      contents: read
+    uses: Andr171p/dios-ci/.github/workflows/promote-artifact.yml@f1423d6fbfd28f0d7336c61efc930690afb8d2a8
+    with:
+      service: media
+      digest: ${{ needs.docker-publish.outputs.digest }}
+      source-commit: ${{ github.sha }}
+      ci-run-id: ${{ github.run_id }}
+      ci-run-attempt: ${{ github.run_attempt }}
+    secrets:
+      deployment-token: ${{ secrets.DEPLOYMENT_TOKEN }}
+
   gate:
     name: Service CI Gate
     needs: [python, docker-check, docker-publish]
