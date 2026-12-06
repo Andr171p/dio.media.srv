@@ -1,0 +1,161 @@
+from copy import deepcopy
+from datetime import UTC, datetime
+from uuid import UUID
+
+from ddf.application.outbox import OutboxStore, save_events_to_outbox
+from ddf.application.uow import UnitOfWork
+from ddf.application.utils import get_or_raise_not_found
+
+from src.application.assets import LockableAssetRepository
+from src.application.auth import Auth
+from src.domain.assets import Asset, AssetRef, AssetStatus
+from src.domain.processing import ProcessingJob, ProcessingStatus
+
+from .config import ProcessingConfig
+from .dtos import CreateProcessingJobDTO, ProcessingResult
+from .exceptions import (
+    ProcessingArtifactUnavailableError,
+    ProcessingCancellationInProgressError,
+    ProcessingSourceUnavailableError,
+)
+from .fingerprints import build_fingerprint
+from .operations import resolve_operation
+from .repositories import ProcessingJobRepository
+from .validation import validate_processing
+
+
+async def create_processing_job(
+    auth: Auth,
+    asset_id: UUID,
+    dto: CreateProcessingJobDTO,
+    *,
+    config: ProcessingConfig,
+    asset_repository: LockableAssetRepository,
+    job_repository: ProcessingJobRepository,
+    outbox: OutboxStore,
+    uow: UnitOfWork,
+) -> ProcessingJob:
+    """"""
+
+    asset = await get_or_raise_not_found(asset_repository.read_for_update, asset_id, Asset)
+
+    # проверка доступа
+
+    validate_processing(asset, dto.operation, config)
+
+    prepare = resolve_operation(dto.operation, dto.schema_version)
+    request = prepare(asset, dto.params)
+
+    spec = request.spec.model_dump(mode="json")
+    execution = deepcopy(request.execution)
+
+    fingerprint = build_fingerprint(
+        asset_id=asset.id,
+        operation=dto.operation,
+        spec=spec,
+        schema_version=request.schema_version,
+        processor_version=request.processor_version,
+        result_version=request.result_version,
+        execution=execution,
+    )
+
+    if (existing := await job_repository.find_reusable(asset_id=asset_id, fingerprint=fingerprint)) is not None:
+        if existing.status == ProcessingStatus.CANCELLING:
+            raise ProcessingCancellationInProgressError(existing.id)
+
+        await uow.commit()
+        return existing
+
+    now = datetime.now(UTC)
+    job = ProcessingJob(
+        asset_id=asset.id,
+        scope=asset.scope,
+        operation=request.operation,
+        spec=spec,
+        execution=execution,
+        fingerprint=fingerprint,
+        schema_version=request.schema_version,
+        processor_version=request.processor_version,
+        result_version=request.result_version,
+        status=ProcessingStatus.PENDING,
+        created_at=now,
+        updated_at=now,
+    )
+
+    await job_repository.create(job)
+    await save_events_to_outbox(outbox, job)
+
+    await uow.commit()
+
+    return job
+
+
+async def start_processing_job(
+    job_id: UUID,
+    *,
+    asset_repository: LockableAssetRepository,
+    job_repository: ProcessingJobRepository,
+    outbox: OutboxStore,
+    uow: UnitOfWork,
+) -> ProcessingJob:
+    """
+    При конкурентном изменении Job optimistic locking должен отклонить устаревший update.
+    Activity повторит только короткую команду перехода состояния, а не весь inference.
+    """
+
+    job = await get_or_raise_not_found(job_repository.read, job_id, ProcessingJob)
+
+    if job.status.is_terminal:
+        return job
+
+    if job.status == ProcessingStatus.CANCELLING:
+        return job
+
+    if (asset := await asset_repository.read_for_update(job.asset_id)) is None or asset.status != AssetStatus.READY:
+        raise ProcessingSourceUnavailableError(job.asset_id)
+
+    changed = job.start(now=datetime.now(UTC))
+
+    if changed:
+        await job_repository.update(job)
+        await save_events_to_outbox(outbox, job)
+
+    await uow.commit()
+
+    return job
+
+
+async def complete_processing_job(
+    job_id: UUID,
+    result: ProcessingResult,
+    artifacts: tuple[AssetRef, ...],
+    *,
+    asset_repository: LockableAssetRepository,
+    job_repository: ProcessingJobRepository,
+    outbox: OutboxStore,
+    uow: UnitOfWork,
+) -> ProcessingJob:
+    """"""
+
+    job = await get_or_raise_not_found(job_repository.read, job_id, ProcessingJob)
+
+    if (source := await asset_repository.read_for_update(job.asset_id)) is None or source.status != AssetStatus.READY:
+        raise ProcessingSourceUnavailableError(job.asset_id)
+
+    for artifact in artifacts:
+        asset = await asset_repository.read_for_update(artifact.id)
+
+        if asset is None or asset.scope != job.scope or asset.status != AssetStatus.READY:
+            raise ProcessingArtifactUnavailableError()
+
+    changed = job.complete(result=result.model_dump(mode="json"), artifacts=artifacts, now=datetime.now(UTC))
+    if changed:
+        await job_repository.update(job)
+        await save_events_to_outbox(outbox, job)
+
+    await uow.commit()
+
+    return job
+
+
+__all__ = ["complete_processing_job", "start_processing_job"]

@@ -1,0 +1,101 @@
+from typing import Annotated
+
+from dataclasses import dataclass
+from enum import StrEnum
+from uuid import UUID
+
+from pydantic import BaseModel, Field, NonNegativeInt
+
+from src.application.audio.dtos import AudioChunk
+from src.application.processing.dtos import ProcessingResult, ProcessingSpec
+
+Confidence = Annotated[
+    float,
+    Field(
+        ge=0,
+        le=1,
+        allow_inf_nan=False,
+        description="Нормализованная уверенность распознавания",
+    )
+]
+
+
+class TranscriptionProfile(StrEnum):
+    FAST = "fast"
+    ACCURATE = "accurate"
+
+
+class TranscriptionSpec(ProcessingSpec):
+    profile: TranscriptionProfile = Field(
+        default=TranscriptionProfile.ACCURATE,
+        description="Предпочтительный профиль обработки",
+    )
+    language: str | None = Field(
+        default=None,
+        description="Язык речи. None - автоматическое определение",
+        examples=["ru", "en"],
+    )
+    diarization: bool = Field(default=False, description="Определять говорящих")
+    word_timestamps: bool = Field(default=False, description="Возвращать временные метки отдельных слов")
+
+
+class TranscriptionResult(ProcessingResult):
+    language: str | None = None
+    duration_ms: NonNegativeInt
+    segments_count: NonNegativeInt
+    speakers_count: NonNegativeInt | None = None
+
+
+class TranscriptWord(BaseModel):
+    text: str = Field(min_length=1, description="Распознанное слово")
+    started_ms: NonNegativeInt = Field(description="Начало слова относительно начала записи")
+    ended_ms: NonNegativeInt = Field(description="Конец слова относительно начала записи")
+    confidence: Confidence | None = None
+
+
+class TranscriptSegment(BaseModel):
+    """Распознанный аудио сегмент."""
+
+    id: str
+    speaker: str | None = Field(description="Метка говорящего, если доступна")
+    text: str = Field(min_length=1, description="Распознанный текст")
+    started_ms: NonNegativeInt | None = Field(
+        default=None,
+        description="Начало фрагмента в миллисекундах от начала записи",
+    )
+    ended_ms: NonNegativeInt | None = Field(
+        default=None,
+        description="Конец фрагмента в миллисекундах от начала записи",
+    )
+    confidence: Confidence | None = None
+    words: tuple[TranscriptWord, ...] | None = Field(default=None, description="Временные метки отдельных слов")
+
+
+class Transcript(BaseModel):
+    language: str | None = None
+    duration_ms: NonNegativeInt
+    segments: tuple[TranscriptSegment, ...]
+
+    @property
+    def segments_count(self) -> int:
+        return len(self.segments)
+
+    @property
+    def speakers_count(self) -> int | None:
+        speakers = {segment.speaker for segment in self.segments if segment.speaker is not None}
+        return len(speakers) if speakers else None
+
+
+@dataclass(frozen=True, slots=True)
+class RecognitionTarget:
+    """Подготовленный объект для распознавания."""
+    object_key: str
+    chunk: AudioChunk
+
+
+@dataclass(frozen=True, slots=True)
+class RecognitionResultRef:
+    """Ссылка на сохранённый результат одного ASR-вызова."""
+    chunk_index: int
+    call_id: UUID
+    object_key: str

@@ -220,6 +220,10 @@ test = [
     "pytest-mock>=3.17.0",
     "testcontainers[postgres]>=4.15.0",
 ]
+vad = [
+    "numpy>=2.5.5",
+    "onnxruntime>=1.32.0",
+]
 
 # ---------------------------------------------------------------------------
 # Pytest
@@ -251,4 +255,4 @@ show_missing = true
 skip_covered = true
 
 [tool.uv.sources]
-py-ddd-framework = { git = "https://github.com/Andr171p/py-ddd-framework.git", rev = "4e1c3baf9b196cbede5d7fd11e2c13ae61a9114c" }
+py-ddd-framework = { git = "https://github.com/Andr171p/py-ddd-framework.git" }

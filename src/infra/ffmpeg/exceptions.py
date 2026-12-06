@@ -1,0 +1,3 @@
+
+class FFmpegError(RuntimeError):
+    pass

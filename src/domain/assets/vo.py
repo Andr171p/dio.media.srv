@@ -47,3 +47,9 @@ class AssetScope:
 
     organization_id: UUID
     namespace: str
+
+
+@dataclass(frozen=True, slots=True)
+class AssetRef:
+    id: UUID
+    type: str
