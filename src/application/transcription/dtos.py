@@ -89,13 +89,19 @@ class Transcript(BaseModel):
 @dataclass(frozen=True, slots=True)
 class RecognitionTarget:
     """Подготовленный объект для распознавания."""
+
     object_key: str
     chunk: AudioChunk
+
+    @property
+    def duration_ms(self) -> int:
+        return self.chunk.end_ms - self.chunk.start_ms
 
 
 @dataclass(frozen=True, slots=True)
 class RecognitionResultRef:
     """Ссылка на сохранённый результат одного ASR-вызова."""
+
     chunk_index: int
     call_id: UUID
     object_key: str

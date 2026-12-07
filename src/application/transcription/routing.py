@@ -6,6 +6,7 @@ from src.application.transcription.dtos import TranscriptionProfile, Transcripti
 
 from .config import TranscriptionConfig
 from .exceptions import UnsupportedTranscriptionConfigurationError
+from .recognizer import RecognitionMode
 
 
 class TranscriptionRoute(BaseModel):
@@ -14,6 +15,7 @@ class TranscriptionRoute(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     model: ModelRef
+    mode: RecognitionMode
     chunking: AudioChunkingConfig | None = Field(default=None, description="Настройки разбиения аудио")
 
 
@@ -25,10 +27,10 @@ def resolve_transcription_route(spec: TranscriptionSpec, config: TranscriptionCo
             if spec.diarization:
                 raise UnsupportedTranscriptionConfigurationError("Fast profile does not support diarization")
 
-            return TranscriptionRoute(model=config.fast_model)
+            return TranscriptionRoute(model=config.fast_model, mode=...)
 
         case TranscriptionProfile.ACCURATE:
-            return TranscriptionRoute(model=config.accurate_model, chunking=audio_chunking_config)
+            return TranscriptionRoute(model=config.accurate_model, mode=..., chunking=audio_chunking_config)
 
     raise UnsupportedTranscriptionConfigurationError(f"Unsupported profile: {spec.profile}")
 

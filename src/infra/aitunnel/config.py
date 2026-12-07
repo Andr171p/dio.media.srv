@@ -6,5 +6,5 @@ class AiTunnelConfig(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="AITUNNEL_")
 
     api_key: SecretStr
-    base_url: HttpUrl = Field(description="OpenAI-совместимый API base URL")
+    base_url: HttpUrl = Field(default="https://api.aitunnel.ru/v1", description="OpenAI-совместимый API base URL")
     timeout: PositiveFloat = Field(default=900.0, description="Таймаут запроса")
