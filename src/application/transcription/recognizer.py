@@ -29,7 +29,13 @@ class AsyncSpeechRecognizer(Protocol):
     async def is_ready(self, request_id: str) -> bool:
         """Проверяет состояние, выбрасывает ошибку при failure."""
 
-    async def get_result(self, request_id: str) -> InferenceResponse[Transcript]: ...
+    async def get_result(
+        self,
+        request_id: str,
+        spec: TranscriptionSpec,
+        *,
+        duration_ms: int,
+    ) -> InferenceResponse[Transcript]: ...
 
 
 __all__ = ["AsyncSpeechRecognizer", "SpeechRecognizer"]
