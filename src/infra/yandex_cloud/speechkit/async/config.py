@@ -15,4 +15,7 @@ class SpeechKitConfig(BaseSettings):
     poll_timeout: PositiveFloat = Field(default=15, description="")
     collect_timeout: PositiveFloat = Field(default=60, description="")
 
+    pool_limit: PositiveInt = Field(default=100)
+    limit_per_host: PositiveInt = Field(default=20)
+
     max_file_bytes: PositiveInt = 32_000_000

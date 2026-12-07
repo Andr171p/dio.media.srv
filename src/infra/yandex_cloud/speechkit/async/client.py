@@ -44,15 +44,22 @@ class SpeechKitClient:
         return headers
 
     async def _get_session(self) -> aiohttp.ClientSession:
-        if self._session is None:
-            # создание сессии с tcp connector и timeout
-            ...
+        if self._session is not None and not self._session.closed:
+            return self._session
 
-        return self._session
+        async with self._lock:
+            if self._session is not None and not self._session.closed:
+                return self._session
+
+            connector = aiohttp.TCPConnector(
+                limit=self._config.pool_limit,
+                limit_per_host=self._config.limit_per_host,
+                ttl_dns_cache=300,
+            )
+            self._session = aiohttp.ClientSession(connector=connector)
+            return self._session
 
     async def submit(self, payload: dict[str, Any]) -> Operation:
-        """"""
-
         session = await self._get_session()
         timeout = aiohttp.ClientTimeout(total=self._config.submit_timeout, connect=_SUBMIT_CONNECT_TIMEOUT)
 
@@ -118,6 +125,12 @@ class SpeechKitClient:
 
         except (ValueError, ValidationError, UnicodeError):
             raise ProviderError(PROVIDER, ProviderErrorType.INVALID_RESPONSE, request_id=operation_id) from None
+
+    async def close(self) -> None:
+        async with self._lock:
+            if self._session is not None and not self._session.closed:
+                await self._session.close()
+            self._session = None
 
 
 __all__ = ["SpeechKitClient"]
