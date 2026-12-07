@@ -1,11 +1,12 @@
+from typing import Any
+
 from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
 
-from .dtos import InferenceResponse
-from .exceptions import InvalidInferenceStateError
-from .usage import Usage
+from .exceptions import InferenceCallConflictError, InvalidInferenceStateError
+from .usage import Usage, merge_usage
 
 
 class InferenceStatus(StrEnum):
@@ -13,6 +14,10 @@ class InferenceStatus(StrEnum):
     SUCCEEDED = "succeeded"
     FAILED = "failed"
     UNKNOWN = "unknown"
+
+    @property
+    def is_terminal(self) -> bool:
+        return self in {self.SUCCEEDED, self.FAILED}
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -38,26 +43,160 @@ class InferenceCall:
 
     usage: Usage | None = None
     finished_at: datetime | None = None
+    failure_code: str | None = None
 
     revision: int = 1
 
 
-def complete_inference_call(
-    call: InferenceCall,
-    response: InferenceResponse,
-    *,
-    now: datetime,
-) -> InferenceCall:
-    if call.status != InferenceStatus.RUNNING:
+def _evolve(call: InferenceCall, *, now: datetime, **changes: Any) -> InferenceCall:
+    """Создаёт новую revision только при фактическом изменении.
+
+    Позволяет избежать увеличения revision при повторном выполнении идентичной команды
+    """
+
+    updated = replace(call, **changes)
+
+    if updated == call:
+        return call
+
+    return replace(updated, updated_at=now, revision=call.revision + 1)
+
+
+def _merge_fact[T](current: T | None, incoming: T | None, *, call_id: UUID, field: str) -> T | None:
+    """Дополняет ранее известный факт, не перезаписывая его."""
+
+    if incoming is None:
+        return current
+
+    if current is not None and current != incoming:
+        raise InferenceCallConflictError(call_id, field)
+
+    return incoming
+
+
+def attach_provider_request(call: InferenceCall, provider_request_id: str, *, now: datetime) -> InferenceCall:
+    """Регистрирует внешнюю операцию."""
+
+    if not provider_request_id.strip():
+        raise ValueError("Provider request ID is required")
+
+    request_id = _merge_fact(
+        call.provider_request_id,
+        provider_request_id,
+        call_id=call.id,
+        field="provider_request_id",
+    )
+
+    if call.status.is_terminal:
+        if call.provider_request_id == request_id:
+            return call
+
         raise InvalidInferenceStateError(call.id)
 
-    return replace(
+    status = call.status
+
+    if call.status == InferenceStatus.UNKNOWN and call.provider_request_id is None:
+        status = InferenceStatus.RUNNING
+
+    return _evolve(call, now=now, provider_request_id=request_id, status=status)
+
+
+def record_usage(call: InferenceCall, usage: Usage, *, now: datetime) -> InferenceCall:
+    """Фиксирует факт потребления."""
+    return _evolve(call, now=now, usage=merge_usage(call.usage, usage))
+
+
+def complete_call(
+    call: InferenceCall,
+    *,
+    result_key: str,
+    actual_model: str | None = None,
+    provider_request_id: str | None = None,
+    usage: Usage | None = None,
+    now: datetime | None = None,
+) -> InferenceCall:
+    """Успешно завершает inference вызов.
+
+    Этот метод обеспечивает, что:
+     - повторное завершение с идентичными данными идемпотентно;
+     - ранее сохранённый ``provider_request_id`` не будет затёрт значением None;
+     - известное ``Usage`` не теряется;
+     - сохраняется ``result_key``;
+     - разрешено завершение UNKNOWN, если получен достоверный результат;
+     - ``finished_at`` не меняется при повторных вызовах.
+
+    Обязательный инвариант: к моменту вызова ``complete_inference_call()`` объект по ``result_key``
+    уже должен быть надёжно сохранён.
+    """
+
+    if not result_key.strip():
+        raise ValueError("Result key is required")
+
+    if call.status == InferenceStatus.FAILED:
+        raise InvalidInferenceStateError(call.id)
+
+    return _evolve(
         call,
+        now=now,
         status=InferenceStatus.SUCCEEDED,
-        actual_model=response.model,
-        provider_request_id=response.provider_request_id,
-        usage=response.usage,
-        updated_at=now,
-        finished_at=now,
-        revision=call.revision + 1,
+        result_key=_merge_fact(call.result_key, result_key, call_id=call.id, field="result_key"),
+        actual_model=_merge_fact(call.actual_model, actual_model, call_id=call.id, field="actual_model"),
+        provider_request_id=_merge_fact(
+            call.provider_request_id,
+            provider_request_id,
+            call_id=call.id,
+            field="provider_request_id",
+        ),
+        usage=merge_usage(call.usage, usage),
+        finished_at=call.finished_at or now,
     )
+
+
+def fail_call(
+    call: InferenceCall,
+    *,
+    now: datetime,
+    failure_code: str,
+    usage: Usage | None = None,
+) -> InferenceCall:
+    """Фиксирует подтверждённую ошибку."""
+
+    if not failure_code.strip():
+        raise ValueError("Failure code is required")
+
+    if call.status == InferenceStatus.SUCCEEDED:
+        raise InvalidInferenceStateError(call.id)
+
+    return _evolve(
+        call,
+        now=now,
+        status=InferenceStatus.FAILED,
+        failure_code=_merge_fact(
+            call.failure_code,
+            failure_code,
+            call_id=call.id,
+            field="failure_code",
+        ),
+        usage=merge_usage(call.usage, usage),
+        finished_at=call.finished_at or now,
+    )
+
+
+def mark_call_unknown(call: InferenceCall, *, now: datetime) -> InferenceCall:
+    """Получен неопределённый результат."""
+
+    if call.status.is_terminal:
+        return call
+
+    return _evolve(call, now=now, status=InferenceStatus.UNKNOWN)
+
+
+__all__ = [
+    "InferenceCall",
+    "InferenceStatus",
+    "attach_provider_request",
+    "complete_call",
+    "fail_call",
+    "mark_call_unknown",
+    "record_usage",
+]
