@@ -24,3 +24,32 @@ SECURITY_RETRY = RetryPolicy(
     maximum_interval=timedelta(minutes=2),
     maximum_attempts=6,
 )
+
+DEFAULT_RETRY_POLICY = RetryPolicy(
+    initial_interval=timedelta(seconds=2),
+    maximum_interval=timedelta(seconds=30),
+    backoff_coefficient=2.0,
+    maximum_attempts=3,
+    non_retryable_error_types=[
+        "ValueError",
+        "ValidationError",
+        "ProcessingSourceUnavailableError",
+        "ProcessingNotRunningError",
+        "UnsupportedTranscriptionConfigurationError",
+        "TranscriptionProviderUnavailableError",
+        "InferenceRecoveryRequiredError",
+        "InferenceCallConflictError",
+        "RecognitionFailedError",
+        "GeneratedAssetConflictError",
+        "AudioDurationLimitError",
+        "AudioChunkLimitError",
+        "InvalidAudioDurationError",
+    ],
+)
+
+
+LIFECYCLE_RETRY_POLICY = RetryPolicy(
+    initial_interval=timedelta(seconds=2),
+    maximum_interval=timedelta(seconds=30),
+    maximum_attempts=5,
+)
