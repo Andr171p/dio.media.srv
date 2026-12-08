@@ -3,9 +3,9 @@ from uuid import UUID
 from temporalio import activity
 
 from src.application.deletion import DeletionPlan, commands, queries
-from src.infra.temporal.dependencies import (
+from src.infra.temporal.dependencies.media import (
     deletion_config,
-    get_worker_deps,
+    get_media_deps,
     multipart_storage,
     session_factory,
     storage,
@@ -17,7 +17,7 @@ from .utils import heartbeat_every
 
 @activity.defn(name=ActivityName.PREPARE_DELETION)
 async def prepare(asset_id: UUID) -> DeletionPlan:
-    deps = get_worker_deps()
+    deps = get_media_deps()
 
     async with session_factory() as uow:
         return await queries.prepare_deletion(
@@ -36,7 +36,7 @@ async def delete_objects(plan: DeletionPlan) -> None:
 
 @activity.defn(name=ActivityName.COMPLETE_DELETION)
 async def complete(asset_id: UUID) -> None:
-    deps = get_worker_deps()
+    deps = get_media_deps()
 
     async with session_factory() as uow:
         await commands.complete_deletion(

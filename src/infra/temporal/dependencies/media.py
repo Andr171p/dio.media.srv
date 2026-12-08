@@ -1,6 +1,5 @@
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
-from contextvars import ContextVar
 from dataclasses import dataclass
 
 from ddf.application.outbox import OutboxStore
@@ -17,22 +16,26 @@ from src.infra.clamav import ClamAvClient, ClamAvConfig
 from src.infra.database.connection import create_database
 from src.infra.database.repositories import SqlAlchemyAssetRepository, SqlAlchemyUploadSessionRepository
 from src.infra.outbox import OUTBOX_CHANNEL
+from src.infra.temporal.dependencies.runtime import WorkerRuntime
+from src.infra.temporal.dependencies.session import make_session_factory
+
+# --- process-lifetime (module-level) ---
 
 security_policy = SecurityPolicyConfig()  # type: ignore[call-arg]
-
 deletion_config = DeletionConfig()
-
 expiration_config = ExpirationConfig()
 
-s3_config = S3Config()
+s3_config = S3Config()  # type: ignore[call-arg]
 storage = multipart_storage = s3_client = S3Client(s3_config)
 
 clamav_config = ClamAvConfig()
 scanner = clamav_client = ClamAvClient(clamav_config)
 
 
+# --- scoped via AsyncSession ---
+
 @dataclass(frozen=True, slots=True)
-class WorkerDeps:
+class MediaDeps:
     sessionmaker: async_sessionmaker[AsyncSession]
     _exit_stack: AsyncExitStack
 
@@ -49,60 +52,43 @@ class WorkerDeps:
         await self._exit_stack.aclose()
 
 
-_current_deps: ContextVar[WorkerDeps] = ContextVar("worker_deps")
+# --- runtime wiring ---
+
+runtime = WorkerRuntime[MediaDeps]("media_worker_deps")
+get_media_deps = runtime.get
+session_factory = make_session_factory(get_media_deps)
 
 
-def get_worker_deps() -> WorkerDeps:
-    try:
-        return _current_deps.get()
-    except LookupError as exc:
-        msg = "WorkerDeps is not initialized in the current context."
-        raise RuntimeError(msg) from exc
-
-
-@asynccontextmanager
-async def session_factory() -> AsyncIterator[AsyncSession]:
-    deps = get_worker_deps()
-    async with deps.sessionmaker() as session:
-        yield session
-
-
-async def build_worker_deps() -> WorkerDeps:
+async def build_media_deps() -> MediaDeps:
     exit_stack = AsyncExitStack()
 
     try:
         pg_config = PostgresConfig()
         engine, sessionmaker = create_database(pg_config)
         exit_stack.push_async_callback(engine.dispose)
-
         exit_stack.push_async_callback(s3_client.close)
     except Exception:
         await exit_stack.aclose()
         raise
     else:
-        return WorkerDeps(sessionmaker=sessionmaker, _exit_stack=exit_stack)
+        return MediaDeps(sessionmaker=sessionmaker, _exit_stack=exit_stack)
 
 
 @asynccontextmanager
-async def worker_deps_scope() -> AsyncIterator[WorkerDeps]:
-    deps = await build_worker_deps()
-    token = _current_deps.set(deps)
-    try:
+async def media_deps_scope() -> AsyncIterator[MediaDeps]:
+    async with runtime.scope(build_media_deps) as deps:
         yield deps
-    finally:
-        _current_deps.reset(token)
-        await deps.close()
 
 
 __all__ = [
-    "WorkerDeps",
+    "MediaDeps",
     "deletion_config",
     "expiration_config",
-    "get_worker_deps",
+    "get_media_deps",
+    "media_deps_scope",
     "multipart_storage",
     "scanner",
     "security_policy",
     "session_factory",
     "storage",
-    "worker_deps_scope",
 ]

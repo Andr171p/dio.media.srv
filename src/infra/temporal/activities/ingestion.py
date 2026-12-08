@@ -16,7 +16,7 @@ from src.infra.temporal.contracts import (
     IngestionFailure,
     IngestionInput,
 )
-from src.infra.temporal.dependencies import get_worker_deps, multipart_storage, session_factory, storage
+from src.infra.temporal.dependencies.media import get_media_deps, multipart_storage, session_factory, storage
 from src.infra.temporal.names import ActivityName
 
 from .utils import heartbeat_every
@@ -24,14 +24,10 @@ from .utils import heartbeat_every
 
 @activity.defn(name=ActivityName.FINALIZE_UPLOAD)
 async def finalize(request: IngestionInput) -> FinalizationResult:
-    deps = get_worker_deps()
+    deps = get_media_deps()
 
     async with session_factory() as uow:
-        upload = await get_or_raise_not_found(
-            deps.upload_repository(uow).read,
-            request.upload_id,
-            UploadSession,
-        )
+        upload = await get_or_raise_not_found(deps.upload_repository(uow).read, request.upload_id, UploadSession)
         asset = await get_or_raise_not_found(deps.asset_repository(uow).read, upload.asset_id, Asset)
 
         if asset.scope != upload.scope:
@@ -81,7 +77,7 @@ async def finalize(request: IngestionInput) -> FinalizationResult:
 
 @activity.defn(name=ActivityName.ACCEPT_UPLOAD)
 async def accept(request: FinalizedUpload) -> AcceptanceResult:
-    deps = get_worker_deps()
+    deps = get_media_deps()
 
     async with session_factory() as uow:
         upload = await get_or_raise_not_found(
@@ -130,14 +126,10 @@ async def accept(request: FinalizedUpload) -> AcceptanceResult:
 
 @activity.defn(name=ActivityName.RECORD_INGESTION_FAILURE)
 async def record_failure(failure: IngestionFailure) -> None:
-    deps = get_worker_deps()
+    deps = get_media_deps()
 
     async with session_factory() as uow:
-        upload = await get_or_raise_not_found(
-            deps.upload_repository(uow).read,
-            failure.upload_id,
-            UploadSession,
-        )
+        upload = await get_or_raise_not_found(deps.upload_repository(uow).read, failure.upload_id, UploadSession)
         asset = await get_or_raise_not_found(deps.asset_repository(uow).read, upload.asset_id, Asset)
 
         now = datetime.now(UTC)

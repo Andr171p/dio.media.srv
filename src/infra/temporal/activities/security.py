@@ -10,7 +10,7 @@ from src.application.security.exceptions import ScannerLimitExceededError
 from src.domain.assets import Asset, AssetStatus
 from src.domain.assets.security import SecurityReport, SecurityVerdict
 from src.infra.temporal.contracts import ApplySecurityReportInput, ScanOutcome
-from src.infra.temporal.dependencies import get_worker_deps, scanner, security_policy, session_factory, storage
+from src.infra.temporal.dependencies.media import get_media_deps, scanner, security_policy, session_factory, storage
 from src.infra.temporal.names import ActivityName
 
 from .utils import heartbeat_every
@@ -18,7 +18,7 @@ from .utils import heartbeat_every
 
 @activity.defn(name=ActivityName.SCAN_ASSET)
 async def scan(target: ScanTarget) -> ScanOutcome:
-    deps = get_worker_deps()
+    deps = get_media_deps()
 
     async with session_factory() as uow:
         asset = await get_or_raise_not_found(deps.asset_repository(uow).read, target.asset_id, Asset)
@@ -56,7 +56,7 @@ async def scan(target: ScanTarget) -> ScanOutcome:
 
 @activity.defn(name=ActivityName.APPLY_SECURITY_REPORT)
 async def apply_report(request: ApplySecurityReportInput) -> None:
-    deps = get_worker_deps()
+    deps = get_media_deps()
 
     async with session_factory() as uow:
         await commands.apply_security_report(
