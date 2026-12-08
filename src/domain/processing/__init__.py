@@ -1,4 +1,4 @@
 from .models import ProcessingJob
-from .types import ProcessingStatus
+from .types import JsonObject, ProcessingStatus
 
-__all__ = ["ProcessingJob", "ProcessingStatus"]
+__all__ = ["JsonObject", "ProcessingJob", "ProcessingStatus"]

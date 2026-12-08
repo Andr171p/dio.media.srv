@@ -11,3 +11,13 @@ class UnsupportedTranscriptionConfigurationError(ApplicationError):
 class TranscriptionProviderUnavailableError(ApplicationError):
     status_code = HTTPStatus.SERVICE_UNAVAILABLE
     error_code = "transcription_provider_unavailable"
+
+
+class RecognitionFailedError(ApplicationError):
+    status_code = ...
+    error_code = ...
+
+
+class RecognitionResultUnavailableError(ApplicationError):
+    status_code = ...
+    error_code = ...

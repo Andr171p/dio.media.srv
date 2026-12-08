@@ -38,3 +38,11 @@ class InferenceRevisionConflictError(ApplicationError):
     def __init__(self, call_id: UUID, current_revision: int) -> None:
         msg = f"Inference call {call_id} has been modified since revision {current_revision}"
         super().__init__(msg)
+
+
+class InferenceRecoveryRequiredError(ApplicationError):
+    status_code = ...
+    error_code = ...
+
+    def __init__(self, call_id: UUID) -> None:
+        ...

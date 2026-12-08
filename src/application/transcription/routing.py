@@ -35,4 +35,9 @@ def resolve_transcription_route(spec: TranscriptionSpec, config: TranscriptionCo
     raise UnsupportedTranscriptionConfigurationError(f"Unsupported profile: {spec.profile}")
 
 
-__all__ = ["TranscriptionRoute", "resolve_transcription_route"]
+def build_recognition_spec(spec: TranscriptionSpec, route: TranscriptionRoute) -> TranscriptionSpec:
+    needs_word_timestamps = route.chunking is not None and route.chunking.overlap_ms > 0
+    return spec.model_copy(update={"word_timestamps": spec.word_timestamps or needs_word_timestamps})
+
+
+__all__ = ["TranscriptionRoute", "build_recognition_spec", "resolve_transcription_route"]

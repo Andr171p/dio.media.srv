@@ -1,4 +1,4 @@
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
@@ -15,12 +15,11 @@ from .calls import (
     record_usage,
 )
 from .dtos import ModelRef
-from .events import InferenceUsageUpdated, build_inference_usage_updated_event_from_call
+from .events import build_inference_usage_updated_event_from_call
 from .exceptions import InferenceCallConflictError, InferenceRevisionConflictError
 from .repositories import InferenceCallRepository, InferenceReservation
+from .scopes import UsagePublisher
 from .usage import Usage
-
-type UsagePublisher = Callable[[InferenceUsageUpdated], Awaitable[None]]
 
 type InferenceTransition = Callable[[InferenceCall], InferenceCall]
 

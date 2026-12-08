@@ -1,13 +1,16 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
 from dataclasses import dataclass
 from enum import StrEnum
 from uuid import UUID
 
-from pydantic import BaseModel, Field, NonNegativeInt
+from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt
 
-from src.application.audio.dtos import AudioChunk
+from src.application.audio import AudioChunk
+from src.application.inference import Usage
 from src.application.processing.dtos import ProcessingResult, ProcessingSpec
+
+type SpeakerScope = Literal["recording", "chunk"]
 
 Confidence = Annotated[
     float,
@@ -44,6 +47,7 @@ class TranscriptionResult(ProcessingResult):
     duration_ms: NonNegativeInt
     segments_count: NonNegativeInt
     speakers_count: NonNegativeInt | None = None
+    speaker_scope: SpeakerScope | None = None
 
 
 class TranscriptWord(BaseModel):
@@ -75,6 +79,7 @@ class Transcript(BaseModel):
     language: str | None = None
     duration_ms: NonNegativeInt
     segments: tuple[TranscriptSegment, ...]
+    speaker_scope: SpeakerScope | None = None
 
     @property
     def segments_count(self) -> int:
@@ -84,6 +89,23 @@ class Transcript(BaseModel):
     def speakers_count(self) -> int | None:
         speakers = {segment.speaker for segment in self.segments if segment.speaker is not None}
         return len(speakers) if speakers else None
+
+
+class StoredRecognitionResponse(BaseModel):
+    """Нормализованный JSON для хранения результата распознавания в S3."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    call_id: UUID
+    job_id: UUID
+
+    source_key: str
+
+    transcript: Transcript
+
+    usage: Usage | None = None
+    model: str | None = None
+    provider_request_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,3 +127,11 @@ class RecognitionResultRef:
     chunk_index: int
     call_id: UUID
     object_key: str
+
+
+@dataclass(frozen=True, slots=True)
+class PreparedRecognition:
+    """Объединяет подготовленные чанки одной записи."""
+
+    duration_ms: int
+    targets: tuple[RecognitionTarget, ...]

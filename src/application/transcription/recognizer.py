@@ -45,4 +45,7 @@ class AsyncSpeechRecognizer(Protocol):
     ) -> InferenceResponse[Transcript]: ...
 
 
-__all__ = ["AsyncSpeechRecognizer", "RecognitionMode", "SpeechRecognizer"]
+type AnySpeechRecognizer = SpeechRecognizer | AsyncSpeechRecognizer
+
+
+__all__ = ["AnySpeechRecognizer", "AsyncSpeechRecognizer", "RecognitionMode", "SpeechRecognizer"]

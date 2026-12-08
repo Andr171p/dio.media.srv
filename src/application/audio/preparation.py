@@ -1,26 +1,16 @@
-from typing import Protocol
-
 from dataclasses import dataclass
 from pathlib import Path
-from uuid import UUID, uuid4
 
-from anyio import TemporaryDirectory
+from anyio import CapacityLimiter, TemporaryDirectory, create_task_group
+from anyio import Path as AsyncPath
+from ddf.application.storage import ObjectStorage, download_to, upload_file
 
 from .config import AudioChunkingConfig
-from .dtos import AudioChunk, PreparedAudio
+from .dtos import AudioChunk, AudioPreparationSource, PreparedAudio
 from .exceptions import AudioChunkLimitError, AudioDurationLimitError, InvalidAudioDurationError
 from .planner import plan_audio_chunks
 from .processor import AudioProcessor
-
-
-class AudioStorage(Protocol):
-    async def download_source(self, path: Path) -> None: ...
-
-    async def upload_chunk(self, path: Path, key: str) -> None: ...
-
-
-class SpeechBoundariesDetector(Protocol):
-    async def detect(self, source: Path) -> tuple[int, ...]: ...
+from .vad import VoiceActivityDetector
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,35 +23,42 @@ class AudioNormalizationOptions:
 class AudioPreparationLimits:
     max_duration_ms: int
     max_chunks: int = 256
+    max_source_bytes: int | None = None
 
 
 async def prepare_audio(
-    job_id: UUID,
+    audio: AudioPreparationSource,
     *,
-    storage: AudioStorage,
+    storage: ObjectStorage,
     processor: AudioProcessor,
-    boundaries_detector: SpeechBoundariesDetector,
+    vad: VoiceActivityDetector,
     limits: AudioPreparationLimits,
-    normalization: AudioNormalizationOptions | None = None,
+    normalization: AudioNormalizationOptions = AudioNormalizationOptions(),
     chunking: AudioChunkingConfig | None = None,
 ) -> PreparedAudio:
-    """"""
+    """Подготавливает аудио для дальнейшей обработки."""
 
     if limits.max_duration_ms <= 0 or limits.max_chunks <= 0:
         raise ValueError("Invalid preparation limits")
 
-    preparation_id = uuid4()
-
-    prefix = f"processing/{job_id}/audio/{preparation_id}/"
-
-    async with TemporaryDirectory(prefix="media-audio-") as temp_dir:
-        workspace = Path(temp_dir)
+    async with TemporaryDirectory(prefix="media-audio-") as directory:
+        workspace = Path(directory)
 
         source = workspace / "source"
         normalized = workspace / "normalized.wav"
 
-        await storage.download_source(source)
+        await download_to(
+            storage,
+            audio.source_key,
+            source,
+            version_id=audio.source_version_id,
+            max_bytes=limits.max_source_bytes,
+        )
+
         source_info = await processor.probe(source)
+
+        if source_info.duration_ms <= 0:
+            raise InvalidAudioDurationError(source_info.duration_ms)
 
         if source_info.duration_ms > limits.max_duration_ms:
             raise AudioDurationLimitError(source_info.duration_ms)
@@ -72,38 +69,100 @@ async def prepare_audio(
             sample_rate=normalization.sample_rate,
             channels=normalization.channels,
         )
+
         info = await processor.probe(normalized)
 
         if not 0 < info.duration_ms <= limits.max_duration_ms:
             raise InvalidAudioDurationError(info.duration_ms)
 
-        if chunking is None:
-            chunks = (
-                AudioChunk(
-                    index=0,
-                    start_ms=0,
-                    end_ms=info.duration_ms,
-                    accepted_start_ms=0,
-                    accepted_end_ms=info.duration_ms,
-                ),
-            )
-        else:
-            boundaries = (
-                await boundaries_detector.detect(normalized)
-                if info.duration_ms > chunking.max_duration_ms
-                else ()
-            )
-            chunks = plan_audio_chunks(duration_ms=info.duration_ms, boundaries=boundaries, config=chunking)
+        chunks = await _plan_chunks(normalized, duration_ms=info.duration_ms, chunking=chunking, vad=vad)
 
         if len(chunks) > limits.max_chunks:
             raise AudioChunkLimitError(len(chunks))
 
-        prepared = PreparedAudio(info=info, storage_prefix=prefix, chunks=chunks)
+        prepared = PreparedAudio(
+            info=info,
+            storage_prefix=audio.storage_prefix.rstrip("/") + "/",
+            chunks=chunks,
+        )
 
-        for chunk in chunks:  # может параллельно?
-            target = workspace / f"{chunk.index:06d}.flac"
+        await _upload_chunks(normalized, workspace, prepared, processor=processor, storage=storage)
+
+        return prepared
+
+
+async def _plan_chunks(
+    audio: Path,
+    *,
+    duration_ms: int,
+    chunking: AudioChunkingConfig | None,
+    vad: VoiceActivityDetector,
+) -> tuple[AudioChunk, ...]:
+    if chunking is None or duration_ms <= chunking.max_duration_ms:
+        return (
+            AudioChunk(
+                index=0,
+                start_ms=0,
+                end_ms=duration_ms,
+                accepted_start_ms=0,
+                accepted_end_ms=duration_ms,
+            ),
+        )
+
+    boundaries = await vad.detect(audio)
+
+    return plan_audio_chunks(duration_ms=duration_ms, boundaries=boundaries, config=chunking)
+
+
+async def _upload_chunks(
+    normalized: Path,
+    workspace: Path,
+    prepared: PreparedAudio,
+    *,
+    processor: AudioProcessor,
+    storage: ObjectStorage,
+) -> None:  # Тут нужно замерить и мб параллелизм через ``_upload_chunks_parallel``.
+    if len(prepared.chunks) == 1:
+        chunk = prepared.chunks[0]
+
+        # Вся нормализованная запись уже является чанком.
+        await upload_file(storage, normalized, prepared.chunk_key(chunk.index), "audio/wav")
+        return
+
+    for chunk in prepared.chunks:
+        target = workspace / f"{chunk.index:06d}.wav"
+
+        await processor.extract(normalized, target, chunk)
+
+        await upload_file(storage, target, prepared.chunk_key(chunk.index), "audio/wav")
+
+        await AsyncPath(target).unlink()
+
+
+async def _upload_chunks_parallel(
+    normalized: Path,
+    workspace: Path,
+    prepared: PreparedAudio,
+    *,
+    processor: AudioProcessor,
+    storage: ObjectStorage,
+    concurrency: int = 2,
+) -> None:
+    limiter = CapacityLimiter(concurrency)
+
+    async def upload_chunk(chunk: AudioChunk) -> None:
+        async with limiter:
+            target = workspace / f"{chunk.index:06d}.wav"
+
             await processor.extract(normalized, target, chunk)
-            await storage.upload_chunk(target, prepared.chunk_key(chunk.index))
-            target.unlink()
 
-    return prepared
+            await upload_file(storage, target, prepared.chunk_key(chunk.index), "audio/wav")
+
+            await AsyncPath(target).unlink()
+
+    async with create_task_group() as group:
+        for chunk in prepared.chunks:
+            await group.start_soon(upload_chunk, chunk)
+
+
+__all__ = ["AudioNormalizationOptions", "AudioPreparationLimits", "prepare_audio"]
