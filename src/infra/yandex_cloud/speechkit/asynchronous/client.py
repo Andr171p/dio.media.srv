@@ -9,9 +9,9 @@ from pydantic import ValidationError
 
 from src.application.inference.http import decode_json, request
 from src.application.inference.provider_errors import ProviderError, ProviderErrorType
+from src.infra.yandex_cloud.speechkit.config import SpeechKitConfig
 from src.infra.yandex_cloud.speechkit.consts import PROVIDER
 
-from .config import SpeechKitConfig
 from .dtos import Operation, RecognitionEvent
 from .utils import iter_json_objects
 

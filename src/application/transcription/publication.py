@@ -8,10 +8,10 @@ from ddf.application.storage import ObjectStorage, read_bytes
 from ddf.application.uow import UnitOfWork
 from ddf.application.utils import get_or_raise_not_found
 
-from src.application.assets import AssetRepository, LockableAssetRepository
+from src.application.assets import AssetRepository
 from src.application.assets.commands import create_generated_asset
 from src.application.assets.exceptions import GeneratedAssetConflictError, GeneratedAssetUnavailableError
-from src.application.processing import LockableProcessingJobRepository, ProcessingJobRepository
+from src.application.processing import ProcessingJobRepository
 from src.application.processing.commands import complete_processing_job
 from src.application.processing.exceptions import ProcessingNotRunningError
 from src.domain.assets import Asset, AssetOrigin, AssetRef, BlobRef, FileMeta, generated_asset_id
@@ -33,8 +33,8 @@ class MaterializedTranscript:
 
 @dataclass(frozen=True, slots=True)
 class PublicationTransaction:
-    asset_repository: AssetRepository | LockableAssetRepository
-    job_repository: ProcessingJobRepository | LockableProcessingJobRepository
+    asset_repository: AssetRepository
+    job_repository: ProcessingJobRepository
     outbox: OutboxStore
     uow: UnitOfWork
 
@@ -166,4 +166,4 @@ async def publish_transcript(job_id: UUID, asset_id: UUID, *, storage: ObjectSto
         )
 
 
-__all__ = ["PublicationScope", "publish_transcript", "stage_transcript"]
+__all__ = ["PublicationScope", "PublicationTransaction", "publish_transcript", "stage_transcript"]

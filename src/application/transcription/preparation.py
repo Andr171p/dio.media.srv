@@ -8,7 +8,6 @@ from src.application.audio import (
     AudioPreparationLimits,
     AudioPreparationSource,
     AudioProcessor,
-    PreparedAudio,
     VoiceActivityDetector,
     prepare_audio,
 )
@@ -26,15 +25,6 @@ from .routing import TranscriptionRoute, build_recognition_spec, resolve_transcr
 def _storage_prefix_for(job_id: UUID) -> str:
     """Используется UUID V4 для защиты от перезаписи между перезапусками."""
     return f"processing/{job_id}/audio/{uuid4()}/"
-
-
-def _build_recognition_targets(prepared: PreparedAudio) -> PreparedRecognition:
-    return PreparedRecognition(
-        duration_ms=prepared.info.duration_ms,
-        targets=tuple(
-            RecognitionTarget(object_key=prepared.chunk_key(chunk.index), chunk=chunk) for chunk in prepared.chunks
-        ),
-    )
 
 
 def prepare_transcription(
@@ -85,7 +75,17 @@ async def prepare_recognition_targets(
         limits=limits,
     )
 
-    return _build_recognition_targets(prepared)
+    return PreparedRecognition(
+        mode=route.mode,
+        duration_ms=prepared.info.duration_ms,
+        targets=tuple(
+            RecognitionTarget(
+                object_key=prepared.chunk_key(chunk.index),
+                chunk=chunk,
+            )
+            for chunk in prepared.chunks
+        ),
+    )
 
 
 __all__ = ["prepare_recognition_targets", "prepare_transcription"]

@@ -6,14 +6,14 @@ from ddf.application.uow import UnitOfWork
 from ddf.application.utils import get_or_raise_not_found
 
 from src.application.auth import Auth
-from src.application.processing import LockableProcessingJobRepository, ProcessingJobRepository
+from src.application.processing import ProcessingJobRepository
 from src.application.processing.exceptions import ProcessingNotRunningError, ProcessingSourceUnavailableError
 from src.domain.assets import Asset, AssetOrigin, AssetScope, AssetStatus, BlobRef, FileMeta, generated_asset_id
 from src.domain.processing import ProcessingJob, ProcessingStatus
 
 from .access import read_scoped_asset
 from .exceptions import AssetUploadInProgressError, GeneratedAssetConflictError, GeneratedAssetUnavailableError
-from .repositories import AssetRepository, LockableAssetRepository
+from .repositories import AssetRepository
 
 
 async def delete_asset(
@@ -102,8 +102,8 @@ async def create_generated_asset(
     *,
     blob: BlobRef,
     meta: FileMeta,
-    asset_repository: LockableAssetRepository | AssetRepository,
-    job_repository: LockableProcessingJobRepository | ProcessingJobRepository,
+    asset_repository: AssetRepository,
+    job_repository: ProcessingJobRepository,
     outbox: OutboxStore,
     uow: UnitOfWork,
 ) -> Asset:

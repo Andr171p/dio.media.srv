@@ -9,11 +9,11 @@ from src.application.inference.provider_errors import ProviderError, ProviderErr
 from src.application.inference.usage import Usage, UsageMetric
 from src.application.transcription import Transcript, TranscriptionSpec
 from src.application.transcription.exceptions import UnsupportedTranscriptionConfigurationError
+from src.infra.yandex_cloud.speechkit.config import SpeechKitConfig
 from src.infra.yandex_cloud.speechkit.consts import MODELS, PROVIDER
 
 from .builders import build_transcript
 from .client import SpeechKitClient
-from .config import SpeechKitConfig
 from .encoding import encode_wav
 from .languages import resolve_language
 
@@ -100,3 +100,6 @@ class SpeechKitAsyncSpeechRecognizer:
             provider_request_id=request_id,
             usage=Usage(metrics={UsageMetric.AUDIO_SECONDS: (Decimal(duration_ms) / 1000)}),
         )
+
+    async def close(self) -> None:
+        await self._client.close()

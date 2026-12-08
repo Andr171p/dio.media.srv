@@ -10,7 +10,7 @@ from .dtos import (
     DownloadDTO,
 )
 from .grants import DownloadGrant
-from .repositories import AssetRepository, LockableAssetRepository
+from .repositories import AssetRepository
 
 __all__ = [
     "AssetRepository",
@@ -22,7 +22,6 @@ __all__ = [
     "DownloadConfig",
     "DownloadDTO",
     "DownloadGrant",
-    "LockableAssetRepository",
     "commands",
     "ensure_scope_access",
     "queries",

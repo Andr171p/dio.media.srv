@@ -1,5 +1,4 @@
 import asyncio
-from collections.abc import Sequence
 from datetime import timedelta
 from uuid import UUID
 
@@ -7,12 +6,12 @@ from temporalio import workflow
 from temporalio.common import RetryPolicy
 from temporalio.exceptions import ApplicationError
 
-from src.application.transcription.dtos import RecognitionResultRef, RecognitionTarget
+from src.application.transcription import PreparedRecognition, RecognitionMode, RecognitionResultRef, RecognitionTarget
 
 
-async def recognize_chunks(
+async def recognize_targets(
     job_id: UUID,
-    targets: Sequence[RecognitionTarget],
+    prepared: PreparedRecognition,
     *,
     concurrency: int = 8,
 ) -> tuple[RecognitionResultRef, ...]:
@@ -32,9 +31,9 @@ async def recognize_chunks(
 
     async def recognize(target: RecognitionTarget) -> RecognitionResultRef:
         async with semaphore:
-            return await recognize_target(job_id, target)
+            return await recognize_target(job_id, target, prepared.mode)
 
-    tasks = [asyncio.create_task(recognize(target)) for target in targets]
+    tasks = [asyncio.create_task(recognize(target)) for target in prepared.targets]
 
     try:
         return tuple(await asyncio.gather(*tasks))
@@ -47,7 +46,7 @@ async def recognize_chunks(
         raise
 
 
-async def recognize_target(job_id: UUID, target: RecognitionTarget) -> RecognitionResultRef:
+async def recognize_target(job_id: UUID, target: RecognitionTarget, mode: RecognitionMode) -> RecognitionResultRef:
     call_id = await workflow.execute_activity(
         "submit_recognition",
         args=[job_id, target],

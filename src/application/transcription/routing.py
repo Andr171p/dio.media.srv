@@ -2,9 +2,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from src.application.audio.config import AudioChunkingConfig, audio_chunking_config
 from src.application.inference.dtos import ModelRef
-from src.application.transcription.dtos import TranscriptionProfile, TranscriptionSpec
 
 from .config import TranscriptionConfig
+from .dtos import TranscriptionProfile, TranscriptionSpec
 from .exceptions import UnsupportedTranscriptionConfigurationError
 from .recognizer import RecognitionMode
 

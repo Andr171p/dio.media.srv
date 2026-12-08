@@ -1,3 +1,3 @@
-from .repositories import LockableProcessingJobRepository, ProcessingJobRepository
+from .repositories import ProcessingJobRepository
 
-__all__ = ["LockableProcessingJobRepository", "ProcessingJobRepository"]
+__all__ = ["ProcessingJobRepository"]

@@ -1,7 +1,6 @@
 from typing import Annotated, Literal
 
 from dataclasses import dataclass
-from enum import StrEnum
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt
@@ -9,6 +8,8 @@ from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt
 from src.application.audio import AudioChunk
 from src.application.inference import Usage
 from src.application.processing.dtos import ProcessingResult, ProcessingSpec
+
+from .types import RecognitionMode, TranscriptionProfile
 
 type SpeakerScope = Literal["recording", "chunk"]
 
@@ -21,11 +22,6 @@ Confidence = Annotated[
         description="Нормализованная уверенность распознавания",
     )
 ]
-
-
-class TranscriptionProfile(StrEnum):
-    FAST = "fast"
-    ACCURATE = "accurate"
 
 
 class TranscriptionSpec(ProcessingSpec):
@@ -136,5 +132,6 @@ class RecognitionResultRef:
 class PreparedRecognition:
     """Объединяет подготовленные чанки одной записи."""
 
+    mode: RecognitionMode
     duration_ms: int
     targets: tuple[RecognitionTarget, ...]

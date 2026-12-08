@@ -6,10 +6,8 @@ from ddf.application.repositories import LockableRepository, Repository
 
 from src.domain.processing import ProcessingJob
 
-type LockableProcessingJobRepository = LockableRepository[ProcessingJob]
 
-
-class ProcessingJobRepository(Repository[ProcessingJob], Protocol):
+class ProcessingJobRepository(Repository[ProcessingJob], LockableRepository[ProcessingJob], Protocol):
     async def find_reusable(self, *, asset_id: UUID, fingerprint: str) -> ProcessingJob | None:
         """Находит активное или доступное завершённое задание."""
 
@@ -20,4 +18,4 @@ class ProcessingJobRepository(Repository[ProcessingJob], Protocol):
         """Возвращает производные ``Assets`` исходного файла."""
 
 
-__all__ = ["LockableProcessingJobRepository", "ProcessingJobRepository"]
+__all__ = ["ProcessingJobRepository"]

@@ -6,10 +6,10 @@ from ddf.application.outbox import OutboxStore, save_events_to_outbox
 from ddf.application.uow import UnitOfWork
 from ddf.application.utils import get_or_raise_not_found
 
-from src.application.assets import LockableAssetRepository
+from src.application.assets import AssetRepository
 from src.application.auth import Auth
 from src.domain.assets import Asset, AssetOrigin, AssetRef, AssetStatus
-from src.domain.processing import ProcessingJob, ProcessingStatus
+from src.domain.processing import ProcessingFailure, ProcessingJob, ProcessingStatus
 
 from .config import ProcessingConfig
 from .dtos import CreateProcessingJobDTO, ProcessingResult
@@ -30,7 +30,7 @@ async def create_processing_job(
     dto: CreateProcessingJobDTO,
     *,
     config: ProcessingConfig,
-    asset_repository: LockableAssetRepository,
+    asset_repository: AssetRepository,
     job_repository: ProcessingJobRepository,
     outbox: OutboxStore,
     uow: UnitOfWork,
@@ -93,7 +93,7 @@ async def create_processing_job(
 async def start_processing_job(
     job_id: UUID,
     *,
-    asset_repository: LockableAssetRepository,
+    asset_repository: AssetRepository,
     job_repository: ProcessingJobRepository,
     outbox: OutboxStore,
     uow: UnitOfWork,
@@ -105,13 +105,18 @@ async def start_processing_job(
 
     job = await get_or_raise_not_found(job_repository.read, job_id, ProcessingJob)
 
-    if job.status.is_terminal:
+    if job.status.is_terminal or job.status == ProcessingStatus.CANCELLING:
         return job
 
-    if job.status == ProcessingStatus.CANCELLING:
+    asset = await asset_repository.read_for_update(job.asset_id)
+
+    # Заново получаем актуальный Job под блокировкой.
+    job = await get_or_raise_not_found(job_repository.read_for_update, job_id, ProcessingJob)
+
+    if job.status.is_terminal or job.status == ProcessingStatus.CANCELLING:
         return job
 
-    if (asset := await asset_repository.read_for_update(job.asset_id)) is None or asset.status != AssetStatus.READY:
+    if asset is None or not asset.is_ready or asset.scope != job.scope:
         raise ProcessingSourceUnavailableError(job.asset_id)
 
     changed = job.start(now=datetime.now(UTC))
@@ -130,14 +135,18 @@ async def complete_processing_job(
     result: ProcessingResult,
     artifacts: tuple[AssetRef, ...],
     *,
-    asset_repository: LockableAssetRepository,
+    asset_repository: AssetRepository,
     job_repository: ProcessingJobRepository,
     outbox: OutboxStore,
     uow: UnitOfWork,
 ) -> ProcessingJob:
-    """"""
+    """Успешно завершает обработку."""
 
     job = await get_or_raise_not_found(job_repository.read, job_id, ProcessingJob)
+
+    if job.status == ProcessingStatus.SUCCEEDED:
+        job.complete(result=result.model_dump(mode="json"), artifacts=artifacts, now=datetime.now(UTC))
+        return job
 
     if (source := await asset_repository.read_for_update(job.asset_id)) is None or source.status != AssetStatus.READY:
         raise ProcessingSourceUnavailableError(job.asset_id)
@@ -161,4 +170,88 @@ async def complete_processing_job(
     return job
 
 
-__all__ = ["complete_processing_job", "start_processing_job"]
+async def fail_processing_job(
+    job_id: UUID,
+    failure_code: str,
+    *,
+    job_repository: ProcessingJobRepository,
+    outbox: OutboxStore,
+    uow: UnitOfWork,
+) -> ProcessingJob:
+    """Фиксирует окончательную ошибку обработки."""
+
+    job = await get_or_raise_not_found(job_repository.read_for_update, job_id, ProcessingJob)
+
+    if job.status.is_terminal:
+        return job
+
+    # Если отмена уже запрошена, она имеет приоритет
+    if job.status == ProcessingStatus.CANCELLING:
+        return job
+
+    changed = job.fail(failure=ProcessingFailure(code=failure_code), now=datetime.now(UTC))
+
+    if changed:
+        await job_repository.update(job)
+        await save_events_to_outbox(outbox, job)
+
+    await uow.commit()
+
+    return job
+
+
+async def cancel_processing_job(
+    job_id: UUID,
+    *,
+    job_repository: ProcessingJobRepository,
+    outbox: OutboxStore,
+    uow: UnitOfWork,
+) -> ProcessingJob:
+    """Запрашивает отмену обработки."""
+
+    job = await get_or_raise_not_found(job_repository.read_for_update, job_id, ProcessingJob)
+
+    changed = job.request_cancellation(now=datetime.now(UTC))
+
+    if changed:
+        await job_repository.update(job)
+        await save_events_to_outbox(outbox, job)
+
+    await uow.commit()
+
+    return job
+
+
+async def confirm_processing_cancellation(
+    job_id: UUID,
+    *,
+    job_repository: ProcessingJobRepository,
+    outbox: OutboxStore,
+    uow: UnitOfWork,
+) -> ProcessingJob:
+    """Подтверждает прекращение дальнейшей обработки."""
+
+    job = await get_or_raise_not_found(job_repository.read_for_update, job_id, ProcessingJob)
+
+    if job.status.is_terminal:
+        return job
+
+    changed = job.confirm_cancellation(now=datetime.now(UTC))
+
+    if changed:
+        await job_repository.update(job)
+        await save_events_to_outbox(outbox, job)
+
+    await uow.commit()
+
+    return job
+
+
+__all__ = [
+    "cancel_processing_job",
+    "complete_processing_job",
+    "confirm_processing_cancellation",
+    "create_processing_job",
+    "fail_processing_job",
+    "start_processing_job",
+]

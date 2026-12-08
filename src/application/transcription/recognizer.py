@@ -1,16 +1,10 @@
 from typing import Protocol
 
-from enum import StrEnum
 from pathlib import Path
 
 from src.application.inference import InferenceResponse
 
 from .dtos import Transcript, TranscriptionSpec
-
-
-class RecognitionMode(StrEnum):
-    DIRECT = "direct"
-    ASYNC = "async"
 
 
 class SpeechRecognizer(Protocol):
@@ -48,4 +42,4 @@ class AsyncSpeechRecognizer(Protocol):
 type AnySpeechRecognizer = SpeechRecognizer | AsyncSpeechRecognizer
 
 
-__all__ = ["AnySpeechRecognizer", "AsyncSpeechRecognizer", "RecognitionMode", "SpeechRecognizer"]
+__all__ = ["AnySpeechRecognizer", "AsyncSpeechRecognizer", "SpeechRecognizer"]

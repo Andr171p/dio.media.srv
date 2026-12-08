@@ -469,7 +469,7 @@ async def collect_recognition(
     return await _persist_response(call, target, response, storage=storage, scope=scope)
 
 
-async def merge_transcript(
+async def merge_transcripts(
     job: ProcessingJob,
     prepared: PreparedRecognition,
     results: Sequence[RecognitionResultRef],
@@ -528,7 +528,7 @@ async def merge_transcript(
 __all__ = [
     "check_recognition",
     "collect_recognition",
-    "merge_transcript",
+    "merge_transcripts",
     "recognize_audio",
     "submit_recognition",
 ]
