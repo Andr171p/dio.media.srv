@@ -32,7 +32,6 @@ from ddf.application.exceptions import NotFoundError
 from ddf.application.storage import ObjectStorage, local_object, read_bytes
 
 from src.application.audio import AudioChunk
-from src.application.audio.validation import validate_chunks
 from src.application.inference import (
     InferenceCall,
     InferenceReservation,
@@ -63,7 +62,7 @@ from .dtos import (
     TranscriptionSpec,
 )
 from .exceptions import RecognitionFailedError, RecognitionResultUnavailableError
-from .merging import merge_chunk_transcripts
+from .merging import merge_chunk_transcripts, validate_chunks
 from .recognizer import AsyncSpeechRecognizer, SpeechRecognizer
 from .routing import TranscriptionRoute, build_recognition_spec
 
@@ -184,7 +183,7 @@ async def _persist_response(
 ) -> RecognitionResultRef:
     """Сохранение полученного ответа.
 
-    Если PostgreSQL временно недоступен, результат и Usage уже сохранены в S3.
+    Если PostgreSQL временно недоступен, результат и ``Usage`` уже сохранены в S3.
     Если S3 недоступен, выполняем best-effort фиксацию Usage отдельно.
     """
 

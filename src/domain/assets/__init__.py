@@ -1,9 +1,11 @@
+from .ids import generated_asset_id
 from .models import Asset
-from .types import AssetStatus
+from .types import AssetOrigin, AssetStatus
 from .vo import AssetRef, AssetScope, BlobRef, Checksum, ChecksumAlgorithm, FileMeta
 
 __all__ = [
     "Asset",
+    "AssetOrigin",
     "AssetRef",
     "AssetScope",
     "AssetStatus",
@@ -11,4 +13,5 @@ __all__ = [
     "Checksum",
     "ChecksumAlgorithm",
     "FileMeta",
+    "generated_asset_id",
 ]

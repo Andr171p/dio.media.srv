@@ -8,7 +8,7 @@ from ddf.application.utils import get_or_raise_not_found
 
 from src.application.assets import LockableAssetRepository
 from src.application.auth import Auth
-from src.domain.assets import Asset, AssetRef, AssetStatus
+from src.domain.assets import Asset, AssetOrigin, AssetRef, AssetStatus
 from src.domain.processing import ProcessingJob, ProcessingStatus
 
 from .config import ProcessingConfig
@@ -146,6 +146,9 @@ async def complete_processing_job(
         asset = await asset_repository.read_for_update(artifact.id)
 
         if asset is None or asset.scope != job.scope or asset.status != AssetStatus.READY:
+            raise ProcessingArtifactUnavailableError()
+
+        if asset.origin != AssetOrigin.GENERATED or asset.generated_by_job_id != job.id:
             raise ProcessingArtifactUnavailableError()
 
     changed = job.complete(result=result.model_dump(mode="json"), artifacts=artifacts, now=datetime.now(UTC))

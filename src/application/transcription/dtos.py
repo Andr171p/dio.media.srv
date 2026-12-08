@@ -87,6 +87,9 @@ class Transcript(BaseModel):
 
     @property
     def speakers_count(self) -> int | None:
+        if self.speaker_scope == "chunk":
+            return None
+
         speakers = {segment.speaker for segment in self.segments if segment.speaker is not None}
         return len(speakers) if speakers else None
 

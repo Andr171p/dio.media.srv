@@ -16,7 +16,7 @@ from ddf.domain.models import AggregateRoot
 
 from .events import AssetDeleted, AssetDeletionRequested, AssetReady, AssetRejected
 from .security import SecurityReport, SecurityVerdict
-from .types import AssetFailureReason, AssetStatus
+from .types import AssetFailureReason, AssetOrigin, AssetStatus
 from .vo import AssetScope, BlobRef, FileMeta
 
 
@@ -26,7 +26,10 @@ class Asset(AggregateRoot):
 
     scope: AssetScope
     status: AssetStatus
+    origin: AssetOrigin = AssetOrigin.UPLOADED
+
     created_by: UUID | None = None
+    generated_by_job_id: UUID | None = None
 
     meta: FileMeta | None = None
     blob: BlobRef | None = None
