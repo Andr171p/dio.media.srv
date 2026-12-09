@@ -36,7 +36,12 @@ uv run alembic upgrade head
 uv run uvicorn src.api:app --host 0.0.0.0 --port 8000 --no-access-log --reload
 
 # Temporal workers и outbox relay — в отдельных терминалах
-uv run python -m src.bootstrap.workers
+# production: один процесс/pod на queue; media — только local/e2e helper
+uv run python -m src.bootstrap.workers core
+uv run python -m src.bootstrap.workers storage
+uv run python -m src.bootstrap.workers security
+# uv run python -m src.bootstrap.workers processing
+# uv run python -m src.bootstrap.workers transcription
 uv run python -m src.bootstrap.outbox
 ```
 
@@ -57,7 +62,9 @@ docker build -t dio-media-srv:local .
 ```bash
 docker run --rm --env-file .env.container dio-media-srv:local alembic upgrade head
 docker run --rm --env-file .env.container -p 8000:8000 dio-media-srv:local
-docker run --rm --env-file .env.container dio-media-srv:local python -m src.bootstrap.workers
+docker run --rm --env-file .env.container dio-media-srv:local python -m src.bootstrap.workers core
+docker run --rm --env-file .env.container dio-media-srv:local python -m src.bootstrap.workers storage
+docker run --rm --env-file .env.container dio-media-srv:local python -m src.bootstrap.workers security
 docker run --rm --env-file .env.container dio-media-srv:local python -m src.bootstrap.outbox
 ```
 

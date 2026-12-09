@@ -10,12 +10,15 @@ from temporalio.client import (
     ScheduleSpec,
 )
 
+from src.application.uploads import ExpirationConfig
+
 from .contracts import ExpirationInput
-from .dependencies import expiration_config
 from .queues import CORE_QUEUE
 from .workflows import ExpireUploadsWorkflow
 
 EXPIRATION_SCHEDULE_ID = "media:uploads:expiration"
+
+expiration_config = ExpirationConfig()
 
 
 async def create_expiration_schedule(client: Client) -> None:
