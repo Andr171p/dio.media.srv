@@ -1,5 +1,6 @@
 from typing import Any, cast
 
+from dataclasses import asdict
 from datetime import datetime
 from uuid import UUID
 
@@ -17,25 +18,11 @@ from src.infra.database.models import InferenceCallOrm
 class InferenceCallMapper:
     # noinspection PyMethodMayBeStatic
     def to_row(self, call: InferenceCall, *, deleted_at: datetime | None = None) -> dict[str, Any]:
-        return {
-            "id": call.id,
-            "created_at": call.created_at,
-            "updated_at": call.updated_at,
-            "deleted_at": deleted_at,
-            "job_id": call.job_id,
-            "step": call.step,
-            "attempt": call.attempt,
-            "provider": call.provider,
-            "model": call.model,
-            "actual_model": call.actual_model,
-            "status": call.status.value,
-            "provider_request_id": call.provider_request_id,
-            "result_key": call.result_key,
-            "usage": None if call.usage is None else call.usage.model_dump(mode="json"),
-            "finished_at": call.finished_at,
-            "failure_code": call.failure_code,
-            "revision": call.revision,
-        }
+        row = asdict(call)
+        row["deleted_at"] = deleted_at
+        row["status"] = call.status.value
+        row["usage"] = None if call.usage is None else call.usage.model_dump(mode="json")
+        return row
 
     def to_model(self, call: InferenceCall) -> InferenceCallOrm:
         return InferenceCallOrm(**self.to_row(call))
