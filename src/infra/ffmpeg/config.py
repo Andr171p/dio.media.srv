@@ -18,6 +18,6 @@ class FFprobeConfig(BaseSettings):
 class MediaToolsConfig(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="MEDIA_TOOLS_", env_nested_delimiter="__", extra="ignore")
 
-    ffmpeg: FFmpegConfig = Field(default=FFmpegConfig)
-    ffprobe: FFprobeConfig = Field(default=FFprobeConfig)
+    ffmpeg: FFmpegConfig = Field(default_factory=FFmpegConfig)
+    ffprobe: FFprobeConfig = Field(default_factory=FFprobeConfig)
     command_timeout: PositiveFloat = Field(default=600.0, description="Таймаут выполнения команды в секундах")
