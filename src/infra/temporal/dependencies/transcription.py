@@ -1,3 +1,4 @@
+import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
@@ -7,7 +8,7 @@ from ddf.infra.s3 import S3Client, S3Config
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.application.audio import AudioPreparationLimits, VoiceActivityDetector
-from src.application.inference import InferenceCallRepository
+from src.application.inference import InferenceCallRepository, InferenceUsageUpdated
 from src.application.inference.scopes import InferenceTransaction, UsagePublisher
 from src.application.transcription import AsyncSpeechRecognizer, SpeechRecognizer
 from src.application.transcription.publication import PublicationTransaction
@@ -20,6 +21,8 @@ from src.infra.yandex_cloud.speechkit.asynchronous import SpeechKitAsyncSpeechRe
 from .processing import ProcessingDeps, build_processing_deps
 from .runtime import WorkerRuntime
 from .session import make_session_factory
+
+logger = logging.getLogger(__name__)
 
 type UsagePublisherFactory = Callable[[AsyncSession], UsagePublisher]
 
@@ -50,14 +53,19 @@ async_recognizers: dict[str, AsyncSpeechRecognizer] = {
 }
 
 
+async def log_inference_usage(event: InferenceUsageUpdated) -> None:
+    logger.info(
+        "Inference usage update requested",
+        extra={"inference_call_id": str(event.call_id), "inference_revision": event.revision},
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class TranscriptionDeps:
     processing: ProcessingDeps
 
     vad: VoiceActivityDetector
     limits: AudioPreparationLimits
-
-    usage_publisher: UsagePublisherFactory
 
     _exit_stack: AsyncExitStack
 
@@ -86,7 +94,7 @@ async def inference_scope() -> AsyncIterator[InferenceTransaction]:
     async with session_factory() as session:
         yield InferenceTransaction(
             repository=deps.inference_repository(session),
-            publish_usage=deps.usage_publisher(session),
+            publish_usage=log_inference_usage,
             uow=session,
         )
 
@@ -104,11 +112,7 @@ async def publication_scope() -> AsyncIterator[PublicationTransaction]:
         )
 
 
-async def build_transcription_deps(
-    *,
-    limits: AudioPreparationLimits,
-    usage_publisher: UsagePublisherFactory,
-) -> TranscriptionDeps:
+async def build_transcription_deps(*, limits: AudioPreparationLimits) -> TranscriptionDeps:
     stack = AsyncExitStack()
 
     try:
@@ -122,13 +126,7 @@ async def build_transcription_deps(
         # Silero VAD
         from src.infra.vad.silero import get_silero_vad
 
-        return TranscriptionDeps(
-            processing=processing,
-            vad=get_silero_vad(),
-            limits=limits,
-            usage_publisher=usage_publisher,
-            _exit_stack=stack,
-        )
+        return TranscriptionDeps(processing=processing, vad=get_silero_vad(), limits=limits, _exit_stack=stack)
 
     except BaseException:
         await stack.aclose()
@@ -136,18 +134,8 @@ async def build_transcription_deps(
 
 
 @asynccontextmanager
-async def transcription_deps_scope(
-    *,
-    limits: AudioPreparationLimits,
-    usage_publisher: UsagePublisherFactory,
-) -> AsyncIterator[TranscriptionDeps]:
-    async with runtime.scope(
-        partial(
-            build_transcription_deps,
-            limits=limits,
-            usage_publisher=usage_publisher,
-        )
-    ) as deps:
+async def transcription_deps_scope(*, limits: AudioPreparationLimits) -> AsyncIterator[TranscriptionDeps]:
+    async with runtime.scope(partial(build_transcription_deps, limits=limits)) as deps:
         yield deps
 
 

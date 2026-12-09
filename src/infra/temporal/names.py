@@ -1,4 +1,4 @@
-"""Устойчивые нейминги Temporal Activities."""
+"""Устойчивые нейминги Temporal Activities & Workflows."""
 
 
 class ActivityName:
@@ -33,3 +33,10 @@ class ActivityName:
     MERGE_TRANSCRIPTS = "media.transcription.merge"
     STAGE_TRANSCRIPT = "media.transcription.stage"
     PUBLISH_TRANSCRIPT = "media.transcription.publish"
+
+
+class WorkflowName:
+    DELETION = "media.asset.deletion"
+    EXPIRATION = "media.upload.expiration"
+    INGESTION = "media.asset.ingestion"
+    TRANSCRIPTION = "media.processing.transcription"

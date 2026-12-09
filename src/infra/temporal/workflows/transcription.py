@@ -3,81 +3,257 @@ from datetime import timedelta
 from uuid import UUID
 
 from temporalio import workflow
-from temporalio.common import RetryPolicy
-from temporalio.exceptions import ApplicationError
+from temporalio.exceptions import ActivityError, ApplicationError, is_cancelled_exception
 
-from src.application.transcription import PreparedRecognition, RecognitionMode, RecognitionResultRef, RecognitionTarget
+with workflow.unsafe.imports_passed_through():
+    from src.application.transcription.dtos import PreparedRecognition, RecognitionResultRef, RecognitionTarget
+    from src.application.transcription.types import RecognitionMode
+    from src.domain.processing import ProcessingStatus
+    from src.infra.temporal.names import ActivityName, WorkflowName
+    from src.infra.temporal.policies import DEFAULT_RETRY_POLICY
+    from src.infra.temporal.queues import TRANSCRIPTION_TASK_QUEUE
+
+    from .processing import cancel_processing, confirm_processing_cancellation, fail_processing, start_processing
+
+WAIT_CANCELLATION = workflow.ActivityCancellationType.WAIT_CANCELLATION_COMPLETED
+
+RECOGNITION_CONCURRENCY = 8
+
+POLL_INTERVAL = timedelta(seconds=5)
+RECOGNITION_TIMEOUT = timedelta(minutes=30)
 
 
-async def recognize_targets(
+async def _recognize_direct(job_id: UUID, target: RecognitionTarget) -> RecognitionResultRef:
+    return await workflow.execute_activity(
+        ActivityName.RECOGNIZE_AUDIO,
+        args=[job_id, target],
+        result_type=RecognitionResultRef,
+        task_queue=TRANSCRIPTION_TASK_QUEUE,
+        start_to_close_timeout=timedelta(minutes=5),
+        schedule_to_close_timeout=timedelta(minutes=15),
+        heartbeat_timeout=timedelta(seconds=30),
+        cancellation_type=WAIT_CANCELLATION,
+        retry_policy=DEFAULT_RETRY_POLICY,
+    )
+
+
+async def _recognize_async(job_id: UUID, target: RecognitionTarget) -> RecognitionResultRef:
+    call_id = await workflow.execute_activity(
+        ActivityName.SUBMIT_RECOGNITION,
+        args=[job_id, target],
+        result_type=UUID,
+        task_queue=TRANSCRIPTION_TASK_QUEUE,
+        start_to_close_timeout=timedelta(minutes=3),
+        schedule_to_close_timeout=timedelta(minutes=10),
+        heartbeat_timeout=timedelta(seconds=30),
+        cancellation_type=WAIT_CANCELLATION,
+        retry_policy=DEFAULT_RETRY_POLICY,
+    )
+
+    await _wait_for_recognition(call_id)
+
+    return await workflow.execute_activity(
+        ActivityName.COLLECT_RECOGNITION,
+        args=[job_id, call_id, target],
+        result_type=RecognitionResultRef,
+        task_queue=TRANSCRIPTION_TASK_QUEUE,
+        start_to_close_timeout=timedelta(minutes=3),
+        schedule_to_close_timeout=timedelta(minutes=10),
+        heartbeat_timeout=timedelta(seconds=30),
+        cancellation_type=WAIT_CANCELLATION,
+        retry_policy=DEFAULT_RETRY_POLICY,
+    )
+
+
+async def _wait_for_recognition(call_id: UUID) -> None:
+    deadline = workflow.now() + RECOGNITION_TIMEOUT
+
+    while True:
+        remaining = deadline - workflow.now()
+
+        if remaining <= timedelta():
+            raise ApplicationError("Recognition deadline exceeded", type="RecognitionTimeout", non_retryable=True)
+
+        ready = await workflow.execute_activity(
+            ActivityName.CHECK_RECOGNITION,
+            call_id,
+            result_type=bool,
+            task_queue=TRANSCRIPTION_TASK_QUEUE,
+            start_to_close_timeout=min(timedelta(seconds=30), remaining),
+            schedule_to_close_timeout=min(timedelta(minutes=2), remaining),
+            cancellation_type=WAIT_CANCELLATION,
+            retry_policy=DEFAULT_RETRY_POLICY,
+        )
+
+        if ready:
+            return
+
+        remaining = deadline - workflow.now()
+
+        if remaining > timedelta():
+            await workflow.sleep(min(POLL_INTERVAL, remaining))
+
+
+async def _recognize_target(job_id: UUID, target: RecognitionTarget, mode: RecognitionMode) -> RecognitionResultRef:
+    match mode:
+        case RecognitionMode.DIRECT:
+            return await _recognize_direct(job_id, target)
+
+        case RecognitionMode.ASYNC:
+            return await _recognize_async(job_id, target)
+
+    raise ApplicationError(f"Unsupported recognition mode: {mode}", type="InvalidRecognitionMode", non_retryable=True)
+
+
+async def _recognize_targets(
     job_id: UUID,
     prepared: PreparedRecognition,
     *,
-    concurrency: int = 8,
-) -> tuple[RecognitionResultRef, ...]:
-    """Вспомогательный helper для ограничения конкурентности распознавания чанков.
-
-    Этот helper:
-     - ограничивает количество одновременно обрабатываемых чанков;
-     - не ждёт завершения всей группы;
-     - сохраняет исходный порядок результатов;
-     - при ошибке инициирует отмену остальных задач.
-    """
+    concurrency: int = RECOGNITION_CONCURRENCY,
+) -> list[RecognitionResultRef]:
+    """Реализует конкурентную трансрибацию чанков используя sliding concurrency window."""
 
     if concurrency <= 0:
-        raise ValueError("Concurrency must be positive")
+        raise ApplicationError("Recognition concurrency must be positive", non_retryable=True)
 
     semaphore = asyncio.Semaphore(concurrency)
 
     async def recognize(target: RecognitionTarget) -> RecognitionResultRef:
         async with semaphore:
-            return await recognize_target(job_id, target, prepared.mode)
+            return await _recognize_target(job_id, target, prepared.mode)
 
     tasks = [asyncio.create_task(recognize(target)) for target in prepared.targets]
+    group = asyncio.gather(*tasks)
 
     try:
-        return tuple(await asyncio.gather(*tasks))
+        return list(await asyncio.shield(group))
 
     except BaseException:
         for task in tasks:
-            task.cancel()
+            if not task.done():
+                task.cancel()
 
+        # Дожидаемся прекращения всех дочерних операций.
         await asyncio.gather(*tasks, return_exceptions=True)
+
+        # Получаем исключение исходного gather, в том числе при отмене родительского workflow.
+        await asyncio.gather(group, return_exceptions=True)
+
         raise
 
 
-async def recognize_target(job_id: UUID, target: RecognitionTarget, mode: RecognitionMode) -> RecognitionResultRef:
-    call_id = await workflow.execute_activity(
-        "submit_recognition",
-        args=[job_id, target],
-        result_type=UUID,
-        task_queue="media-asr-submit",
-        start_to_close_timeout=timedelta(minutes=3),
-        retry_policy=RetryPolicy(maximum_attempts=1),
-        cancellation_type=workflow.ActivityCancellationType.WAIT_CANCELLATION_COMPLETED,
+async def _prepare(job_id: UUID) -> PreparedRecognition:
+    return await workflow.execute_activity(
+        ActivityName.PREPARE_RECOGNITION_TARGETS,
+        job_id,
+        result_type=PreparedRecognition,
+        task_queue=TRANSCRIPTION_TASK_QUEUE,
+        start_to_close_timeout=timedelta(minutes=20),
+        schedule_to_close_timeout=timedelta(minutes=60),
+        heartbeat_timeout=timedelta(seconds=30),
+        cancellation_type=WAIT_CANCELLATION,
+        retry_policy=DEFAULT_RETRY_POLICY,
     )
 
-    deadline = workflow.now() + timedelta(minutes=30)  # стоит вынести в конфиг
 
-    while workflow.now() < deadline:
-        ready = await workflow.execute_activity(
-            "check_recognition",
-            call_id,
-            result_type=bool,
-            task_queue="media-asr-poll",
-            start_to_close_timeout=timedelta(seconds=30),
-            schedule_to_close_timeout=timedelta(minutes=2),
-            retry_policy=RetryPolicy(maximum_attempts=3),
-        )
+async def _merge(job_id: UUID, prepared: PreparedRecognition, results: list[RecognitionResultRef]) -> str:
+    return await workflow.execute_activity(
+        ActivityName.MERGE_TRANSCRIPTS,
+        args=[job_id, prepared, results],
+        result_type=str,
+        task_queue=TRANSCRIPTION_TASK_QUEUE,
+        start_to_close_timeout=timedelta(minutes=3),
+        schedule_to_close_timeout=timedelta(minutes=10),
+        heartbeat_timeout=timedelta(seconds=30),
+        cancellation_type=WAIT_CANCELLATION,
+        retry_policy=DEFAULT_RETRY_POLICY,
+    )
 
-        if ready:
-            return await workflow.execute_activity(
-                "collect_recognition",
-                call_id,
-                result_type=RecognitionResultRef,
-                task_queue="media-asr",
-                start_to_close_timeout=timedelta(minutes=3),
-                retry_policy=RetryPolicy(maximum_attempts=3),
-            )
 
-    raise ApplicationError("Recognition deadline exceeded", type="RecognitionTimeout", non_retryable=True)
+async def _stage(job_id: UUID) -> UUID:
+    return await workflow.execute_activity(
+        ActivityName.STAGE_TRANSCRIPT,
+        job_id,
+        result_type=UUID,
+        task_queue=TRANSCRIPTION_TASK_QUEUE,
+        start_to_close_timeout=timedelta(minutes=3),
+        schedule_to_close_timeout=timedelta(minutes=10),
+        heartbeat_timeout=timedelta(seconds=30),
+        cancellation_type=WAIT_CANCELLATION,
+        retry_policy=DEFAULT_RETRY_POLICY,
+    )
+
+
+async def _publish(job_id: UUID, asset_id: UUID) -> None:
+    await workflow.execute_activity(
+        ActivityName.PUBLISH_TRANSCRIPT,
+        args=[job_id, asset_id],
+        task_queue=TRANSCRIPTION_TASK_QUEUE,
+        start_to_close_timeout=timedelta(minutes=3),
+        schedule_to_close_timeout=timedelta(minutes=10),
+        heartbeat_timeout=timedelta(seconds=30),
+        cancellation_type=WAIT_CANCELLATION,
+        retry_policy=DEFAULT_RETRY_POLICY,
+    )
+
+
+def _failure_code(error: BaseException) -> str:
+    if isinstance(error, ActivityError):
+        cause = error.cause
+
+        if isinstance(cause, ApplicationError):
+            return cause.type or "activity_failed"
+
+        return "activity_failed"
+
+    if isinstance(error, ApplicationError):
+        return error.type or "transcription_failed"
+
+    return "transcription_failed"
+
+
+@workflow.defn(name=WorkflowName.TRANSCRIPTION)
+class TranscriptionWorkflow:
+    @workflow.run
+    async def run(self, job_id: UUID) -> None:
+        try:
+            status = await start_processing(job_id)
+
+            if status == ProcessingStatus.CANCELLING:
+                await confirm_processing_cancellation(job_id)
+                return
+
+            if status != ProcessingStatus.RUNNING:
+                return
+
+            prepared = await _prepare(job_id)
+
+            results = await _recognize_targets(job_id, prepared)
+
+            await _merge(job_id, prepared, results)
+
+            asset_id = await _stage(job_id)
+
+            await _ensure_asset_ready(asset_id)
+
+            await _publish(job_id, asset_id)
+
+        except (asyncio.CancelledError, ActivityError, ApplicationError) as error:
+            if is_cancelled_exception(error):
+                status = await cancel_processing(job_id)
+
+                if status == ProcessingStatus.SUCCEEDED:
+                    return
+
+                raise
+
+            status = await fail_processing(job_id, _failure_code(error))
+
+            if status == ProcessingStatus.CANCELLING:
+                await confirm_processing_cancellation(job_id)
+                return
+
+            if status in {ProcessingStatus.CANCELLED, ProcessingStatus.SUCCEEDED}:
+                return
+
+            raise
