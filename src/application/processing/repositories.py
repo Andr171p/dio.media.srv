@@ -2,8 +2,10 @@ from typing import Protocol
 
 from uuid import UUID
 
+from ddf.application.dtos import OffsetPagination, Page
 from ddf.application.repositories import LockableRepository, Repository
 
+from src.domain.assets import AssetScope
 from src.domain.processing import ProcessingJob
 
 
@@ -16,6 +18,14 @@ class ProcessingJobRepository(Repository[ProcessingJob], LockableRepository[Proc
 
     async def find_output_ids(self, asset_id: UUID) -> tuple[UUID, ...]:
         """Возвращает производные ``Assets`` исходного файла."""
+
+    async def list_by_asset(
+        self,
+        asset_id: UUID,
+        *,
+        scope: AssetScope,
+        pagination: OffsetPagination
+    ) -> Page[ProcessingJob]: ...
 
 
 __all__ = ["ProcessingJobRepository"]

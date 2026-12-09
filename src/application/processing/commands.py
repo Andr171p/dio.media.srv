@@ -6,9 +6,9 @@ from ddf.application.outbox import OutboxStore, save_events_to_outbox
 from ddf.application.uow import UnitOfWork
 from ddf.application.utils import get_or_raise_not_found
 
-from src.application.assets import AssetRepository
+from src.application.assets import AssetRepository, read_scoped_asset
 from src.application.auth import Auth
-from src.domain.assets import Asset, AssetOrigin, AssetRef, AssetStatus
+from src.domain.assets import Asset, AssetOrigin, AssetRef, AssetScope, AssetStatus
 from src.domain.processing import ProcessingFailure, ProcessingJob, ProcessingStatus
 
 from .config import ProcessingConfig
@@ -20,6 +20,7 @@ from .exceptions import (
 )
 from .fingerprints import build_fingerprint
 from .operations import resolve_operation
+from .queries import get_asset_job
 from .repositories import ProcessingJobRepository
 from .validation import validate_processing
 
@@ -28,6 +29,7 @@ async def create_processing_job(
     auth: Auth,
     asset_id: UUID,
     dto: CreateProcessingJobDTO,
+    scope: AssetScope,
     *,
     config: ProcessingConfig,
     asset_repository: AssetRepository,
@@ -35,11 +37,14 @@ async def create_processing_job(
     outbox: OutboxStore,
     uow: UnitOfWork,
 ) -> ProcessingJob:
-    """"""
+    """Создание операции на обработку."""
+
+    scoped_asset = await read_scoped_asset(auth, asset_id, scope, asset_repository=asset_repository)
 
     asset = await get_or_raise_not_found(asset_repository.read_for_update, asset_id, Asset)
 
-    # проверка доступа
+    if asset.scope != scoped_asset.scope:
+        raise ProcessingSourceUnavailableError(asset.id)
 
     validate_processing(asset, dto.operation, config)
 
@@ -88,6 +93,24 @@ async def create_processing_job(
     await uow.commit()
 
     return job
+
+
+async def cancel_scoped_processing_job(
+    auth: Auth,
+    asset_id: UUID,
+    job_id: UUID,
+    scope: AssetScope,
+    *,
+    asset_repository: AssetRepository,
+    job_repository: ProcessingJobRepository,
+    outbox: OutboxStore,
+    uow: UnitOfWork,
+) -> ProcessingJob:
+    """API level команда для отмены созданной операции."""
+
+    asset = await read_scoped_asset(auth, asset_id, scope, asset_repository=asset_repository)
+    job = await get_asset_job(asset, job_id, job_repository=job_repository)
+    return await cancel_processing_job(job.id, job_repository=job_repository, outbox=outbox, uow=uow)
 
 
 async def start_processing_job(
