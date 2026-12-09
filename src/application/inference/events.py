@@ -9,7 +9,7 @@ from .calls import InferenceCall, InferenceStatus
 from .usage import Usage
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+@dataclass(frozen=True, kw_only=True)
 class InferenceUsageUpdated(Event):
     event_type: ClassVar[str] = "inference.usage.updated"
 
