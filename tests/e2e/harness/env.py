@@ -55,3 +55,7 @@ def apply_e2e_env() -> None:
     # Accept transcribe jobs in API.
     os.environ["PROCESSING_ENABLED"] = "true"
     os.environ["PROCESSING_ENABLED_OPERATIONS"] = '["transcribe"]'
+
+    # Silero VAD ONNX (committed under tests/resources; override via env if needed).
+    default_vad = ROOT / "tests" / "resources" / "models" / "silero_vad.onnx"
+    os.environ.setdefault("SILERO_VAD_MODEL_PATH", str(default_vad))

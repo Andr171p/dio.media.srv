@@ -5,8 +5,6 @@ description = "Add your description here"
 requires-python = ">=3.14"
 dependencies = [
     "alembic>=1.20.1",
-    "numpy>=2.5.5",
-    "onnxruntime>=1.32.0",
     "py-ddd-framework[observability,s3,sqlalchemy]",
     "python-magic>=0.4.27",
     "temporalio>=1.37.0",

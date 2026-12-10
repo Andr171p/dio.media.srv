@@ -22,6 +22,6 @@ jobs:
       python-version: '3.14'
       test-suites: '["e2e"]'
       test-hooks-directory: .github/ci
-      check-dependencies: '{"e2e":{"groups":"test"}}'
+      check-dependencies: '{"e2e":{"groups":"test,vad"}}'
       dependency-audit: false
       workflow-audit: false

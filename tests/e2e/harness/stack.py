@@ -181,7 +181,7 @@ class ManagedStack:
             "workers-processing.log",
         )
         self._spawn(
-            [sys.executable, "-m", "tests.e2e.harness.transcription_worker"],
+            [sys.executable, "-m", "src.bootstrap.workers", "transcription"],
             "workers-transcription.log",
         )
         self._spawn([sys.executable, "-m", "tests.e2e.harness.relay"], "relay.log")

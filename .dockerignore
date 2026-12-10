@@ -7,5 +7,7 @@
 !migrations/**
 !src/
 !src/**
+!tests/resources/models/
+!tests/resources/models/**
 **/__pycache__/
 **/*.py[cod]

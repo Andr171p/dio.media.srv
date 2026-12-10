@@ -5,6 +5,16 @@ set -eu
 cp .env.example .env
 mkdir -p ci-reports
 
+# Silero VAD ONNX for transcription worker (committed fixture; fetch if missing).
+VAD_MODEL="tests/resources/models/silero_vad.onnx"
+if [ ! -f "$VAD_MODEL" ]; then
+  mkdir -p tests/resources/models
+  curl -fsSL -o "$VAD_MODEL" \
+    "https://github.com/snakers4/silero-vad/raw/v5.1/src/silero_vad/data/silero_vad.onnx"
+fi
+export SILERO_VAD_MODEL_PATH="${SILERO_VAD_MODEL_PATH:-$PWD/$VAD_MODEL}"
+printf 'SILERO_VAD_MODEL_PATH=%s\n' "$SILERO_VAD_MODEL_PATH" >> .env
+
 wait_tcp() {
   local port="$1" name="$2" seconds="${3:-180}"
   local i=0

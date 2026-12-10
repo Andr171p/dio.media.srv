@@ -9,10 +9,11 @@
 
 ```bash
 docker compose up -d
+uv sync --group test --group vad
 uv run pytest tests/e2e -m e2e -v
 ```
 
-Managed stack сам поднимает: API (`:18080`), media/processing workers, e2e transcription worker (с stub VAD — без ONNX Silero), outbox relay, provider simulator (`:18181`). Провайдеры всегда на симулятор (`AITUNNEL_*` / `SPEECHKIT_*`), реальные ключи не передаются.
+Managed stack сам поднимает: API (`:18080`), media/processing/transcription workers, outbox relay, provider simulator (`:18181`). Silero VAD: `SILERO_VAD_MODEL_PATH` → `tests/resources/models/silero_vad.onnx` (см. `tests/resources/README.md`). Провайдеры всегда на симулятор (`AITUNNEL_*` / `SPEECHKIT_*`), реальные ключи не передаются.
 
 Внешний стенд: `MEDIA_E2E_BASE_URL` + `MEDIA_E2E_TOKEN`.
 
