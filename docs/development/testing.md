@@ -167,3 +167,6 @@ E2E / load / live / benchmarks — отдельные прогоны.
 | `GENERATED` без `generated_by_job_id` | Domain logic `create_asset` provenance |
 | Concurrent create unique violation | `UniqueConstraintViolationError` → reuse |
 | Relay без processing events | `ProcessingJobCreated` / `CancellationRequested` → Temporal dispatch |
+| Delete source vs active jobs | `AssetHasActiveProcessingError` (409) until job terminal |
+| Delete artifact vs fingerprint reuse | Reuse only if artifacts still `READY`; unique index = unfinished only |
+| Temp S3 after fail/cancel/success | `processing/{job_id}/` purge activity + `run_id` sibling GC |

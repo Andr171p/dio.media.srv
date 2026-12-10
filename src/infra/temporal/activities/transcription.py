@@ -8,6 +8,7 @@ from temporalio.exceptions import ApplicationError
 
 from src.application.inference import InferenceCall
 from src.application.processing.exceptions import ProcessingSourceUnavailableError
+from src.application.processing.workspace import purge_processing_workspace
 from src.application.transcription import commands, preparation, publication
 from src.application.transcription.dtos import PreparedRecognition, RecognitionResultRef, RecognitionTarget
 from src.application.transcription.exceptions import TranscriptionProviderUnavailableError
@@ -77,6 +78,14 @@ def _async_recognizer(provider: str) -> AsyncSpeechRecognizer:
         raise TranscriptionProviderUnavailableError(provider)
 
     return recognizer
+
+
+@activity.defn(name=ActivityName.PURGE_PROCESSING_WORKSPACE)
+async def purge_processing_workspace_activity(job_id: UUID) -> None:
+    """Best-effort cleanup of ephemeral ``processing/{job_id}/`` scratch."""
+
+    async with heartbeat_every():
+        await purge_processing_workspace(job_id, storage=storage, multipart_storage=storage)
 
 
 @activity.defn(name=ActivityName.PREPARE_RECOGNITION_TARGETS)

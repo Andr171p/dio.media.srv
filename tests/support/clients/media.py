@@ -142,10 +142,17 @@ class MediaClient:
         assert fetched.status_code == HTTPStatus.OK, fetched.text
         return fetched.content
 
-    async def delete_asset(self, asset_id: UUID) -> dict:
+    async def delete_asset(self, asset_id: UUID, *, expect_status: int | None = None) -> httpx.Response:
         response = await self._client.delete(self._url(f"/assets/{asset_id}"), headers=self._headers)
-        assert response.status_code in {HTTPStatus.OK, HTTPStatus.ACCEPTED}, response.text
-        return response.json() if response.content else {}
+        if expect_status is not None:
+            assert response.status_code == expect_status, response.text
+        else:
+            assert response.status_code in {
+                HTTPStatus.OK,
+                HTTPStatus.ACCEPTED,
+                HTTPStatus.NO_CONTENT,
+            }, response.text
+        return response
 
 
 __all__ = ["TERMINAL_JOB_STATUSES", "MediaClient"]

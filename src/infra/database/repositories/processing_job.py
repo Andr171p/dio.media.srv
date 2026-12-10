@@ -7,7 +7,7 @@ from uuid import UUID
 from ddf.application.dtos import OffsetPagination, Page, Sort
 from ddf.infra.database.sqlalchemy import DataMapper, SqlAlchemyRepository, update_versioned
 from ddf.infra.database.sqlalchemy.utils import paginate
-from sqlalchemy import Select, select
+from sqlalchemy import Select, case, select
 
 from src.domain.assets import AssetRef, AssetScope
 from src.domain.processing import ProcessingFailure, ProcessingJob, ProcessingStatus
@@ -126,9 +126,11 @@ class SqlAlchemyProcessingJobRepository(SqlAlchemyRepository[ProcessingJob, Proc
         await update_versioned(self._session, job, data_mapper=self.data_mapper, model_cls=self.model)
 
     async def find_reusable(self, *, asset_id: UUID, fingerprint: str) -> ProcessingJob | None:
+        unfinished_first = case((self.model.status.in_(_UNFINISHED_STATUSES), 0), else_=1)
         stmt = (
             self._active_jobs_stmt(asset_id)
             .where(self.model.fingerprint == fingerprint, self.model.status.in_(_REUSABLE_STATUSES))
+            .order_by(unfinished_first, self.model.created_at.desc())
             .limit(1)
         )
         result = await self._session.execute(stmt)

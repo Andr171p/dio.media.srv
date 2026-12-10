@@ -357,7 +357,11 @@ async def test_create_processing_job_reuses_non_failed_job_with_same_fingerprint
         status=status,
         fingerprint=fingerprint,
     )
-    asset_repo = FakeAssetRepository([asset])
+    assets = [asset]
+    if status is ProcessingStatus.SUCCEEDED:
+        for ref in existing.artifacts:
+            assets.append(build_ready_asset(scope=scope, asset_id=ref.id))
+    asset_repo = FakeAssetRepository(assets)
     job_repo = FakeProcessingJobRepository([existing])
     outbox = FakeOutboxStore()
     uow = FakeUnitOfWork()
@@ -379,6 +383,47 @@ async def test_create_processing_job_reuses_non_failed_job_with_same_fingerprint
     assert len(job_repo.jobs) == 1
     assert outbox.messages == []
     assert uow.commits == 1
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_create_processing_job_skips_succeeded_when_artifacts_gone(
+    test_operation: str,
+    processing_config: ProcessingConfig,
+) -> None:
+    scope = build_asset_scope()
+    asset = build_ready_asset(scope=scope)
+    auth = _auth_for_asset(asset)
+    dto = CreateProcessingJobDTO(operation=test_operation, params={"tag": "dead-artifact"})
+    fingerprint = _fingerprint_for(asset, dto)
+    existing = make_processing_job(
+        asset=asset,
+        operation=test_operation,
+        status=ProcessingStatus.SUCCEEDED,
+        fingerprint=fingerprint,
+    )
+    # Artifact ids from existing are not seeded → not READY / missing.
+    asset_repo = FakeAssetRepository([asset])
+    job_repo = FakeProcessingJobRepository([existing])
+    outbox = FakeOutboxStore()
+    uow = FakeUnitOfWork()
+
+    job = await create_processing_job(
+        auth,
+        asset.id,
+        dto,
+        scope,
+        config=processing_config,
+        asset_repository=asset_repo,
+        job_repository=job_repo,
+        outbox=outbox,
+        uow=uow,
+    )
+
+    assert job.id != existing.id
+    assert_job_status(job, ProcessingStatus.PENDING)
+    assert len(job_repo.jobs) == 2
+
 
 
 @pytest.mark.unit

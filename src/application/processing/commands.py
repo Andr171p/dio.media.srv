@@ -26,19 +26,59 @@ from .repositories import ProcessingJobRepository
 from .validation import validate_processing
 
 
+async def _artifacts_are_ready(job: ProcessingJob, *, asset_repository: AssetRepository) -> bool:
+    """Succeeded reuse requires every artifact asset to still be READY."""
+
+    if not job.artifacts:
+        return False
+
+    for artifact in job.artifacts:
+        asset = await asset_repository.read(artifact.id)
+        if asset is None or asset.status is not AssetStatus.READY:
+            return False
+
+    return True
+
+
+async def _reusable_job(
+    *,
+    asset_id: UUID,
+    fingerprint: str,
+    job_repository: ProcessingJobRepository,
+    asset_repository: AssetRepository,
+) -> ProcessingJob | None:
+    existing = await job_repository.find_reusable(asset_id=asset_id, fingerprint=fingerprint)
+    if existing is None:
+        return None
+
+    if existing.status == ProcessingStatus.CANCELLING:
+        raise ProcessingCancellationInProgressError(existing.id)
+
+    if existing.status == ProcessingStatus.SUCCEEDED and not await _artifacts_are_ready(
+        existing,
+        asset_repository=asset_repository,
+    ):
+        return None
+
+    return existing
+
+
 async def _reuse_or_raise_cancellation(
     *,
     asset_id: UUID,
     fingerprint: str,
     job_repository: ProcessingJobRepository,
+    asset_repository: AssetRepository,
     cause: BaseException,
 ) -> ProcessingJob:
-    existing = await job_repository.find_reusable(asset_id=asset_id, fingerprint=fingerprint)
+    existing = await _reusable_job(
+        asset_id=asset_id,
+        fingerprint=fingerprint,
+        job_repository=job_repository,
+        asset_repository=asset_repository,
+    )
     if existing is None:
         raise cause
-
-    if existing.status == ProcessingStatus.CANCELLING:
-        raise ProcessingCancellationInProgressError(existing.id) from cause
 
     return existing
 
@@ -82,10 +122,14 @@ async def create_processing_job(
         execution=execution,
     )
 
-    if (existing := await job_repository.find_reusable(asset_id=asset_id, fingerprint=fingerprint)) is not None:
-        if existing.status == ProcessingStatus.CANCELLING:
-            raise ProcessingCancellationInProgressError(existing.id)
-
+    if (
+        existing := await _reusable_job(
+            asset_id=asset_id,
+            fingerprint=fingerprint,
+            job_repository=job_repository,
+            asset_repository=asset_repository,
+        )
+    ) is not None:
         await uow.commit()
         return existing
 
@@ -113,6 +157,7 @@ async def create_processing_job(
             asset_id=asset_id,
             fingerprint=fingerprint,
             job_repository=job_repository,
+            asset_repository=asset_repository,
             cause=exc,
         )
 

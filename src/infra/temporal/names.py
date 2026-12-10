@@ -26,6 +26,7 @@ class ActivityName:
     CONFIRM_PROCESSING_CANCELLATION = "media.processing.confirm_cancellation"
 
     # transcription
+    PURGE_PROCESSING_WORKSPACE = "media.processing.purge_workspace"
     PREPARE_RECOGNITION_TARGETS = "media.transcription.prepare_targets"
     RECOGNIZE_AUDIO = "media.transcription.recognize"
     SUBMIT_RECOGNITION = "media.transcription.submit"

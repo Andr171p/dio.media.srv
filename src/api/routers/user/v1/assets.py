@@ -5,6 +5,7 @@ from fastapi import APIRouter, Response, status
 from src.api.dependencies.assets import AssetRepositoryDep, CurrentAssetScope, asset_depends, download_config
 from src.api.dependencies.auth import CurrentUser
 from src.api.dependencies.db import DBSession, OutboxDep
+from src.api.dependencies.processing import ProcessingJobRepositoryDep
 from src.api.dependencies.storage import s3_client
 from src.application.assets import (
     AssetResponse,
@@ -102,6 +103,7 @@ async def delete_asset(
     auth: CurrentUser,
     scope: CurrentAssetScope,
     asset_repository: AssetRepositoryDep,
+    job_repository: ProcessingJobRepositoryDep,
     outbox: OutboxDep,
     db: DBSession,
 ) -> Response:
@@ -110,6 +112,7 @@ async def delete_asset(
         asset_id,
         scope,
         asset_repository=asset_repository,
+        job_repository=job_repository,
         outbox=outbox,
         uow=db,
     )

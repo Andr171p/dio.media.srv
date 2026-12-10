@@ -159,6 +159,23 @@ async def _prepare(job_id: UUID) -> PreparedRecognition:
     )
 
 
+async def _purge_workspace(job_id: UUID) -> None:
+    """Best-effort: scratch cleanup must not fail an already-terminal job."""
+
+    try:
+        await workflow.execute_activity(
+            ActivityName.PURGE_PROCESSING_WORKSPACE,
+            job_id,
+            task_queue=TRANSCRIPTION_TASK_QUEUE,
+            start_to_close_timeout=timedelta(minutes=5),
+            schedule_to_close_timeout=timedelta(minutes=15),
+            heartbeat_timeout=timedelta(seconds=30),
+            retry_policy=STORAGE_RETRY,
+        )
+    except ActivityError:
+        workflow.logger.warning("Processing workspace purge failed for job %s", job_id)
+
+
 async def _merge(job_id: UUID, prepared: PreparedRecognition, results: list[RecognitionResultRef]) -> str:
     return await workflow.execute_activity(
         ActivityName.MERGE_TRANSCRIPTS,
@@ -264,6 +281,7 @@ class TranscriptionWorkflow:
 
             if status == ProcessingStatus.CANCELLING:
                 await confirm_processing_cancellation(job_id)
+                await _purge_workspace(job_id)
                 return
 
             if status != ProcessingStatus.RUNNING:
@@ -284,10 +302,12 @@ class TranscriptionWorkflow:
             await _ensure_asset_ready(asset_id)
 
             await _publish(job_id, asset_id)
+            await _purge_workspace(job_id)
 
         except (asyncio.CancelledError, ActivityError, ApplicationError) as error:
             if is_cancelled_exception(error):
                 status = await cancel_processing(job_id)
+                await _purge_workspace(job_id)
 
                 if status == ProcessingStatus.SUCCEEDED:
                     return
@@ -295,6 +315,7 @@ class TranscriptionWorkflow:
                 raise
 
             status = await fail_processing(job_id, _failure_code(error))
+            await _purge_workspace(job_id)
 
             if status == ProcessingStatus.CANCELLING:
                 await confirm_processing_cancellation(job_id)

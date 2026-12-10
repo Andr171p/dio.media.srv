@@ -12,7 +12,12 @@ from src.domain.assets import Asset, AssetOrigin, AssetScope, AssetStatus, BlobR
 from src.domain.processing import ProcessingJob, ProcessingStatus
 
 from .access import read_scoped_asset
-from .exceptions import AssetUploadInProgressError, GeneratedAssetConflictError, GeneratedAssetUnavailableError
+from .exceptions import (
+    AssetHasActiveProcessingError,
+    AssetUploadInProgressError,
+    GeneratedAssetConflictError,
+    GeneratedAssetUnavailableError,
+)
 from .repositories import AssetRepository
 
 
@@ -22,18 +27,23 @@ async def delete_asset(
     scope: AssetScope,
     *,
     asset_repository: AssetRepository,
+    job_repository: ProcessingJobRepository,
     outbox: OutboxStore,
     uow: UnitOfWork,
 ) -> AssetStatus:
     """Инициирует физическое удаление медиа-объекта.
 
     Возвращает ``AssetStatus``, чтобы HTTP endpoint мог выбрать правильный статус код.
+    Незавершённые processing jobs на этом asset блокируют удаление (409).
     """
 
     asset = await read_scoped_asset(auth, asset_id, scope, asset_repository=asset_repository)
 
     if asset.status is AssetStatus.PENDING:
         raise AssetUploadInProgressError(asset.id)
+
+    if (unfinished := await job_repository.find_unfinished_by_asset(asset.id)):
+        raise AssetHasActiveProcessingError(asset.id, job_ids=tuple(job.id for job in unfinished))
 
     if asset.request_deletion(now=datetime.now(UTC)):
         await asset_repository.update(asset)

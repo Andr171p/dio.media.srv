@@ -17,6 +17,7 @@ def create_transcription_worker(client: Client, *, config: TranscriptionWorkerCo
         task_queue=TRANSCRIPTION_TASK_QUEUE,
         workflows=[TranscriptionWorkflow],
         activities=[
+            transcription.purge_processing_workspace_activity,
             transcription.prepare_recognition_targets,
             transcription.recognize_audio,
             transcription.submit_recognition,

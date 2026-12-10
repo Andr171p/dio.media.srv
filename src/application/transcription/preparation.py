@@ -1,5 +1,6 @@
 from typing import Protocol
 
+import logging
 from collections.abc import Mapping
 from uuid import UUID, uuid4
 
@@ -22,6 +23,8 @@ from .dtos import PreparedRecognition, RecognitionTarget, TranscriptionSpec
 from .exceptions import TranscriptionProviderUnavailableError
 from .recognizer import AnySpeechRecognizer
 from .routing import TranscriptionRoute, build_recognition_spec, resolve_transcription_route
+
+logger = logging.getLogger(__name__)
 
 
 class PrepareAudioStorage(ObjectStorage, VersionedStorage, Protocol):
@@ -123,8 +126,12 @@ async def prepare_recognition_targets(
         limits=limits,
     )
 
-    # Изоляция — путь с run_id; после успеха убираем соседние run'ы (ретраи / zombie-writer'ы).
-    await _delete_other_audio_run_prefixes(storage, job.id, keep=run_id)
+    # Изоляция — путь с run_id; соседние run'ы чистим best-effort (source of truth — job purge).
+    # noinspection TooBroadException
+    try:
+        await _delete_other_audio_run_prefixes(storage, job.id, keep=run_id)
+    except Exception:
+        logger.exception("Sibling audio prefix GC failed for job %s (run_id=%s)", job.id, run_id)
 
     return PreparedRecognition(
         mode=route.mode,

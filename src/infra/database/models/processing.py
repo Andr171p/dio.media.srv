@@ -52,7 +52,7 @@ class ProcessingJobOrm(Base, EntityMixin, VersionedMixin):
             "asset_id",
             "fingerprint",
             unique=True,
-            postgresql_where=text("status NOT IN ('failed', 'cancelled') AND deleted_at IS NULL"),
+            postgresql_where=text("status IN ('pending', 'running', 'cancelling') AND deleted_at IS NULL"),
         ),
         Index(
             "ix_processing_jobs_scope_asset_created_at",

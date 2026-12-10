@@ -57,6 +57,7 @@ class TranscriptionFakes:
         self.scan_calls: list[ScanTarget] = []
         self.apply_calls: list[ApplySecurityReportInput] = []
         self.publish_calls: list[tuple[UUID, UUID]] = []
+        self.purge_calls: list[UUID] = []
         self.confirm_calls: list[UUID] = []
         self.fail_calls: list[tuple[UUID, str]] = []
 
@@ -168,8 +169,12 @@ class TranscriptionFakes:
         async def publish(job_id: UUID, asset_id: UUID) -> None:
             fakes.publish_calls.append((job_id, asset_id))
 
+        @activity.defn(name=ActivityName.PURGE_PROCESSING_WORKSPACE)
+        async def purge(job_id: UUID) -> None:
+            fakes.purge_calls.append(job_id)
+
         processing = [start_processing, confirm_cancellation, request_cancellation, fail_processing]
-        transcription = [prepare, recognize, merge, stage, publish]
+        transcription = [prepare, recognize, merge, stage, publish, purge]
         core = [resolve_scan_target, apply_report]
         security = [scan_asset]
         return processing, transcription, core, security
@@ -210,6 +215,7 @@ async def test_cancelling_job_is_confirmed_without_recognition(temporal_env) -> 
     assert fakes.prepare_calls == []
     assert fakes.recognize_calls == []
     assert fakes.publish_calls == []
+    assert fakes.purge_calls == [fakes.job_id]
 
 
 @pytest.mark.asyncio
@@ -222,6 +228,7 @@ async def test_terminal_job_does_not_start_recognition(temporal_env) -> None:
     assert fakes.prepare_calls == []
     assert fakes.recognize_calls == []
     assert fakes.publish_calls == []
+    assert fakes.purge_calls == []
 
 
 @pytest.mark.asyncio
@@ -238,6 +245,7 @@ async def test_direct_recognition_happy_path_publishes_after_security(temporal_e
     assert len(fakes.scan_calls) == 1
     assert len(fakes.apply_calls) == 1
     assert fakes.publish_calls == [(fakes.job_id, fakes.asset_id)]
+    assert fakes.purge_calls == [fakes.job_id]
     assert fakes.fail_calls == []
 
 
@@ -251,3 +259,4 @@ async def test_already_ready_asset_skips_scan_and_publishes(temporal_env) -> Non
     assert fakes.scan_calls == []
     assert fakes.apply_calls == []
     assert fakes.publish_calls == [(fakes.job_id, fakes.asset_id)]
+    assert fakes.purge_calls == [fakes.job_id]

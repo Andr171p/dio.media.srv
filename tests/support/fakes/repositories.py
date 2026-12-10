@@ -71,16 +71,15 @@ class FakeProcessingJobRepository:
         if job.id in self._jobs:
             raise UniqueConstraintViolationError(f"Job already exists: {job.id}")
 
-        active = {
+        unfinished = {
             ProcessingStatus.PENDING,
             ProcessingStatus.RUNNING,
             ProcessingStatus.CANCELLING,
-            ProcessingStatus.SUCCEEDED,
         }
         if any(
             existing.asset_id == job.asset_id
             and existing.fingerprint == job.fingerprint
-            and existing.status in active
+            and existing.status in unfinished
             and existing.deleted_at is None
             for existing in self._jobs.values()
         ):
@@ -108,14 +107,24 @@ class FakeProcessingJobRepository:
         return await self.read(job_id)
 
     async def find_reusable(self, *, asset_id: UUID, fingerprint: str) -> ProcessingJob | None:
+        unfinished = {
+            ProcessingStatus.PENDING,
+            ProcessingStatus.RUNNING,
+            ProcessingStatus.CANCELLING,
+        }
         matches = [
             job
             for job in self._jobs.values()
-            if job.asset_id == asset_id and job.fingerprint == fingerprint and job.status in self._REUSABLE
+            if job.asset_id == asset_id
+            and job.fingerprint == fingerprint
+            and job.status in self._REUSABLE
+            and job.deleted_at is None
         ]
         if not matches:
             return None
-        matches.sort(key=lambda job: job.created_at, reverse=True)
+        matches.sort(
+            key=lambda job: (0 if job.status in unfinished else 1, -job.created_at.timestamp()),
+        )
         return _snapshot(matches[0])
 
     async def find_unfinished_by_asset(self, asset_id: UUID) -> tuple[ProcessingJob, ...]:
