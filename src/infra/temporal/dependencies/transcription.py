@@ -73,6 +73,7 @@ class TranscriptionDeps:
     def sessionmaker(self) -> async_sessionmaker[AsyncSession]:
         return self.processing.sessionmaker
 
+    # noinspection PyMethodMayBeStatic
     def inference_repository(self, session: AsyncSession) -> InferenceCallRepository:
         return SqlAlchemyInferenceCallRepository(session)
 
@@ -125,7 +126,7 @@ async def build_transcription_deps(*, limits: AudioPreparationLimits) -> Transcr
 
         from src.infra.vad.silero import SileroVoiceActivityDetector, get_silero_vad
 
-        # Fail-fast + warm ONNX session before the first activity.
+        # Fail-fast and warm ONNX session before the first activity.
         get_silero_vad()
 
         return TranscriptionDeps(
