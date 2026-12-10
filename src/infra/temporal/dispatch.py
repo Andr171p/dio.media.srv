@@ -3,6 +3,7 @@ from uuid import UUID
 from temporalio.client import Client
 from temporalio.common import WorkflowIDReusePolicy
 from temporalio.exceptions import WorkflowAlreadyStartedError
+from temporalio.service import RPCError, RPCStatusCode
 
 from .names import WorkflowName
 from .queues import TRANSCRIPTION_TASK_QUEUE
@@ -32,5 +33,14 @@ async def start_processing_workflow(job_id: UUID, operation: str, *, client: Cli
 
 
 async def cancel_processing_workflow(job_id: UUID, *, client: Client) -> None:
+    """Идемпотентная отмена для outbox redelivery (missing / already finished workflow)"""
+
     handle = client.get_workflow_handle(processing_workflow_id(job_id))
-    await handle.cancel()
+
+    try:
+        await handle.cancel()
+    except RPCError as exc:
+        # NOT_FOUND: never started / already gone. FAILED_PRECONDITION: terminal execution.
+        if exc.status in {RPCStatusCode.NOT_FOUND, RPCStatusCode.FAILED_PRECONDITION}:
+            return
+        raise

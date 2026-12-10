@@ -84,6 +84,16 @@ def main() -> int:
     for name, url in dashboards.items():
         print(f"  - {name}: {url}", flush=True)
 
+    from tests.load.harness.memory import MemorySampler
+
+    samplers: list[tuple[str, MemorySampler]] = []
+    for name, process in stack.processes_named("workers-transcription"):
+        assert process.pid is not None
+        sampler = MemorySampler(process.pid, interval_s=1.0)
+        sampler.start()
+        samplers.append((name, sampler))
+        print(f"MemorySampler → {name} pid={process.pid}", flush=True)
+
     codes: list[int] = []
     try:
         code, summary = _run_k6(
@@ -111,6 +121,20 @@ def main() -> int:
             time.sleep(args.keep_seconds)
         return 0 if all(c == 0 for c in codes) else 1
     finally:
+        for name, sampler in samplers:
+            samples = sampler.stop()
+            summary = sampler.summary()
+            csv_path = REPORT_DIR / f"memory-{name.replace('.log', '')}.csv"
+            sampler.write_csv(csv_path)
+            print(
+                f"Memory {name}: samples={len(samples)} "
+                f"rss_min={summary['rss_min_mb']:.1f} "
+                f"rss_max={summary['rss_max_mb']:.1f} "
+                f"rss_delta={summary['rss_delta_mb']:.1f} MB → {csv_path}",
+                flush=True,
+            )
+            if summary["rss_delta_mb"] > 150:
+                print(f"WARNING: {name} rss_delta_mb>{150}", flush=True)
         print("\nStopping ManagedStack…", flush=True)
         stack.stop()
         print("Grafana/Prometheus/collector remain up.", flush=True)

@@ -10,16 +10,17 @@ with workflow.unsafe.imports_passed_through():
     from src.application.transcription.dtos import PreparedRecognition, RecognitionResultRef, RecognitionTarget
     from src.application.transcription.types import RecognitionMode
     from src.domain.processing import ProcessingStatus
+    from src.infra.temporal.config import TranscriptionWorkerConfig
     from src.infra.temporal.contracts import ApplySecurityReportInput, ScanOutcome
     from src.infra.temporal.names import ActivityName, WorkflowName
-    from src.infra.temporal.policies import DEFAULT_RETRY_POLICY, PERSISTENCE_RETRY, SECURITY_RETRY
+    from src.infra.temporal.policies import DEFAULT_RETRY_POLICY, PERSISTENCE_RETRY, SECURITY_RETRY, STORAGE_RETRY
     from src.infra.temporal.queues import CORE_QUEUE, SECURITY_QUEUE, TRANSCRIPTION_TASK_QUEUE
 
     from .processing import cancel_processing, confirm_processing_cancellation, fail_processing, start_processing
 
-WAIT_CANCELLATION = workflow.ActivityCancellationType.WAIT_CANCELLATION_COMPLETED
+transcription_worker_config = TranscriptionWorkerConfig()
 
-RECOGNITION_CONCURRENCY = 8
+WAIT_CANCELLATION = workflow.ActivityCancellationType.WAIT_CANCELLATION_COMPLETED
 
 POLL_INTERVAL = timedelta(seconds=5)
 RECOGNITION_TIMEOUT = timedelta(minutes=30)
@@ -111,7 +112,7 @@ async def _recognize_targets(
     job_id: UUID,
     prepared: PreparedRecognition,
     *,
-    concurrency: int = RECOGNITION_CONCURRENCY,
+    concurrency: int = 8,
 ) -> list[RecognitionResultRef]:
     """Реализует конкурентную трансрибацию чанков используя sliding concurrency window."""
 
@@ -154,7 +155,7 @@ async def _prepare(job_id: UUID) -> PreparedRecognition:
         schedule_to_close_timeout=timedelta(minutes=60),
         heartbeat_timeout=timedelta(seconds=30),
         cancellation_type=WAIT_CANCELLATION,
-        retry_policy=DEFAULT_RETRY_POLICY,
+        retry_policy=STORAGE_RETRY,
     )
 
 
@@ -270,7 +271,11 @@ class TranscriptionWorkflow:
 
             prepared = await _prepare(job_id)
 
-            results = await _recognize_targets(job_id, prepared)
+            results = await _recognize_targets(
+                job_id,
+                prepared,
+                concurrency=transcription_worker_config.recognition_concurrency,
+            )
 
             await _merge(job_id, prepared, results)
 

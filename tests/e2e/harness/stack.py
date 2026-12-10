@@ -102,6 +102,7 @@ class ManagedStack:
     port: int = DEFAULT_PORT
     simulator_url: str = SIMULATOR_BASE_URL
     _processes: list[subprocess.Popen[bytes]] = field(default_factory=list)
+    _process_names: list[str] = field(default_factory=list)
     _log_files: list = field(default_factory=list)
 
     @property
@@ -145,8 +146,16 @@ class ManagedStack:
             stderr=subprocess.STDOUT,
         )
         self._processes.append(process)
+        self._process_names.append(log_name)
         self._log_files.append(log_file)
         return process
+
+    def processes_named(self, substring: str) -> list[tuple[str, subprocess.Popen[bytes]]]:
+        return [
+            (name, process)
+            for name, process in zip(self._process_names, self._processes, strict=True)
+            if substring in name and process.poll() is None and process.pid
+        ]
 
     def start(self) -> None:
         apply_e2e_env()
@@ -252,4 +261,5 @@ class ManagedStack:
             with suppress(Exception):
                 log_file.close()
         self._processes.clear()
+        self._process_names.clear()
         self._log_files.clear()

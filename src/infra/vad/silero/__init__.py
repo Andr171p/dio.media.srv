@@ -6,6 +6,7 @@ from pathlib import Path
 from .vad import SileroVad
 
 _silero_vad: SileroVad | None = None
+_detect_lock = asyncio.Lock()
 
 
 def get_silero_vad() -> SileroVad:
@@ -21,11 +22,15 @@ def get_silero_vad() -> SileroVad:
 
 
 class SileroVoiceActivityDetector:
-    """Async adapter over process-lifetime ``SileroVad`` (lazy via ``get_silero_vad``)."""
+    """Async adapter over process-lifetime ``SileroVad`` (lazy via ``get_silero_vad``).
 
-    # noinspection PyMethodMayBeStatic
+    Concurrent ``detect`` calls are serialized: ONNX Runtime session is not assumed
+    safe for overlapping ``run`` on one session from multiple threads.
+    """
+
     async def detect(self, audio: Path) -> tuple[int, ...]:
-        return await asyncio.to_thread(get_silero_vad().detect_boundaries, audio)
+        async with _detect_lock:
+            return await asyncio.to_thread(get_silero_vad().detect_boundaries, audio)
 
 
 __all__ = ["SileroVad", "SileroVoiceActivityDetector", "get_silero_vad"]
