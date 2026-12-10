@@ -10,6 +10,7 @@ from src.application.processing import ProcessingJobRepository
 from src.application.processing.exceptions import ProcessingNotRunningError, ProcessingSourceUnavailableError
 from src.domain.assets import Asset, AssetOrigin, AssetScope, AssetStatus, BlobRef, FileMeta, generated_asset_id, logic
 from src.domain.processing import ProcessingJob, ProcessingStatus
+from src.infra.observability import media_metrics
 
 from .access import read_scoped_asset
 from .exceptions import (
@@ -42,7 +43,8 @@ async def delete_asset(
     if asset.status is AssetStatus.PENDING:
         raise AssetUploadInProgressError(asset.id)
 
-    if (unfinished := await job_repository.find_unfinished_by_asset(asset.id)):
+    if unfinished := await job_repository.find_unfinished_by_asset(asset.id):
+        media_metrics.delete_blocked()
         raise AssetHasActiveProcessingError(asset.id, job_ids=tuple(job.id for job in unfinished))
 
     if asset.request_deletion(now=datetime.now(UTC)):

@@ -11,6 +11,7 @@ from src.application.assets import AssetRepository, read_scoped_asset
 from src.application.auth import Auth
 from src.domain.assets import Asset, AssetOrigin, AssetRef, AssetScope, AssetStatus
 from src.domain.processing import ProcessingFailure, ProcessingJob, ProcessingStatus, logic
+from src.infra.observability import media_metrics
 
 from .config import ProcessingConfig
 from .dtos import CreateProcessingJobDTO, ProcessingResult
@@ -24,6 +25,12 @@ from .operations import resolve_operation
 from .queries import get_asset_job
 from .repositories import ProcessingJobRepository
 from .validation import validate_processing
+
+
+def _job_duration_ms(job: ProcessingJob) -> float | None:
+    if job.started_at is None or job.finished_at is None:
+        return None
+    return (job.finished_at - job.started_at).total_seconds() * 1000.0
 
 
 async def _artifacts_are_ready(job: ProcessingJob, *, asset_repository: AssetRepository) -> bool:
@@ -129,6 +136,8 @@ async def create_processing_job(
             asset_repository=asset_repository,
         )
     ) is not None:
+        reason = "succeeded" if existing.status is ProcessingStatus.SUCCEEDED else "active"
+        media_metrics.job_reused(operation=existing.operation, reason=reason)
         await uow.commit()
         return existing
 
@@ -152,14 +161,18 @@ async def create_processing_job(
         await uow.commit()
     except UniqueConstraintViolationError as exc:
         await uow.rollback()
-        return await _reuse_or_raise_cancellation(
+        reused = await _reuse_or_raise_cancellation(
             asset_id=asset_id,
             fingerprint=fingerprint,
             job_repository=job_repository,
             asset_repository=asset_repository,
             cause=exc,
         )
+        reason = "succeeded" if reused.status is ProcessingStatus.SUCCEEDED else "active"
+        media_metrics.job_reused(operation=reused.operation, reason=reason)
+        return reused
 
+    media_metrics.job_created(operation=job.operation)
     return job
 
 
@@ -215,6 +228,7 @@ async def start_processing_job(
     if changed:
         await job_repository.update(job)
         await save_events_to_outbox(outbox, job)
+        media_metrics.job_started(operation=job.operation)
 
     await uow.commit()
 
@@ -255,6 +269,7 @@ async def complete_processing_job(
     if changed:
         await job_repository.update(job)
         await save_events_to_outbox(outbox, job)
+        media_metrics.job_completed(operation=job.operation, status=job.status.value, duration_ms=_job_duration_ms(job))
 
     await uow.commit()
 
@@ -285,6 +300,7 @@ async def fail_processing_job(
     if changed:
         await job_repository.update(job)
         await save_events_to_outbox(outbox, job)
+        media_metrics.job_completed(operation=job.operation, status=job.status.value, duration_ms=_job_duration_ms(job))
 
     await uow.commit()
 
@@ -307,6 +323,12 @@ async def cancel_processing_job(
     if changed:
         await job_repository.update(job)
         await save_events_to_outbox(outbox, job)
+        if job.status.is_terminal:
+            media_metrics.job_completed(
+                operation=job.operation,
+                status=job.status.value,
+                duration_ms=_job_duration_ms(job),
+            )
 
     await uow.commit()
 
@@ -332,6 +354,11 @@ async def confirm_processing_cancellation(
     if changed:
         await job_repository.update(job)
         await save_events_to_outbox(outbox, job)
+        media_metrics.job_completed(
+            operation=job.operation,
+            status=job.status.value,
+            duration_ms=_job_duration_ms(job),
+        )
 
     await uow.commit()
 

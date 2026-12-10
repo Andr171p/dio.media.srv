@@ -1,5 +1,6 @@
 """Специфичные для транскрибации операции."""
 
+import time
 from uuid import UUID
 
 from ddf.application.utils import get_or_raise_not_found
@@ -17,6 +18,7 @@ from src.application.transcription.routing import TranscriptionRoute
 from src.application.transcription.types import RecognitionMode
 from src.domain.assets import PRIMARY_STORAGE_ID, Asset, BlobRef
 from src.domain.processing import ProcessingJob
+from src.infra.observability import media_metrics
 from src.infra.temporal.activities.utils import heartbeat_every
 from src.infra.temporal.dependencies.transcription import (
     async_recognizers,
@@ -85,7 +87,19 @@ async def purge_processing_workspace_activity(job_id: UUID) -> None:
     """Best-effort cleanup of ephemeral ``processing/{job_id}/`` scratch."""
 
     async with heartbeat_every():
-        await purge_processing_workspace(job_id, storage=storage, multipart_storage=storage)
+        started = time.perf_counter()
+        try:
+            await purge_processing_workspace(job_id, storage=storage, multipart_storage=storage)
+        except Exception:
+            media_metrics.workspace_purge(
+                outcome="error",
+                duration_ms=(time.perf_counter() - started) * 1000.0,
+            )
+            raise
+        media_metrics.workspace_purge(
+            outcome="ok",
+            duration_ms=(time.perf_counter() - started) * 1000.0,
+        )
 
 
 @activity.defn(name=ActivityName.PREPARE_RECOGNITION_TARGETS)
@@ -96,7 +110,8 @@ async def prepare_recognition_targets(job_id: UUID) -> PreparedRecognition:
         job = await _load_job(job_id)
         blob = await _load_source(job)
 
-        return await preparation.prepare_recognition_targets(
+        started = time.perf_counter()
+        prepared = await preparation.prepare_recognition_targets(
             job,
             source_key=blob.key,
             source_version_id=blob.version_id,
@@ -105,6 +120,11 @@ async def prepare_recognition_targets(job_id: UUID) -> PreparedRecognition:
             storage=storage,
             limits=deps.limits,
         )
+        media_metrics.prepare_duration(
+            (time.perf_counter() - started) * 1000.0,
+            chunks=len(prepared.targets),
+        )
+        return prepared
 
 
 @activity.defn(name=ActivityName.RECOGNIZE_AUDIO)
@@ -119,14 +139,21 @@ async def recognize_audio(job_id: UUID, target: RecognitionTarget) -> Recognitio
 
         recognizer = _direct_recognizer(route.model.provider)
 
+        started = time.perf_counter()
         with handle_provider_errors():
-            return await commands.recognize_audio(
+            result = await commands.recognize_audio(
                 job,
                 target,
                 recognizer=recognizer,
                 storage=storage,
                 scope=inference_scope,
             )
+        media_metrics.recognize_duration(
+            (time.perf_counter() - started) * 1000.0,
+            provider=route.model.provider,
+            mode=route.mode.value,
+        )
+        return result
 
 
 @activity.defn(name=ActivityName.SUBMIT_RECOGNITION)

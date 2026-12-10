@@ -50,6 +50,8 @@ def main() -> int:
         "http://127.0.0.1:4318",
     )
     os.environ.setdefault("OTEL_SERVICE_NAME", "media-api")
+    # Faster scrape visibility during short load windows.
+    os.environ.setdefault("OTEL_METRIC_EXPORT_INTERVAL", "5000")
 
     # Throughput-oriented worker settings for the measurement run.
     os.environ.setdefault("TEMPORAL_MAX_CONCURRENT_ACTIVITIES", "32")
@@ -72,6 +74,7 @@ def main() -> int:
     )
 
     dashboards = {
+        "Grafana Media Processing": "http://localhost:3000/d/media-processing/media-processing?orgId=1&from=now-30m&to=now&refresh=5s",
         "Grafana Media Load Overview": "http://localhost:3000/d/media-load-overview/media-load-overview?orgId=1&from=now-30m&to=now&refresh=5s",
         "Grafana home": "http://localhost:3000/?orgId=1",
         "Prometheus targets": "http://localhost:9090/targets",

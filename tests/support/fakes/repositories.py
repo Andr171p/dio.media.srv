@@ -44,6 +44,14 @@ class FakeAssetRepository:
     async def read_for_update(self, asset_id: UUID) -> Asset | None:
         return await self.read(asset_id)
 
+    async def get_by_ids(self, asset_ids: tuple[UUID, ...] | list[UUID]) -> tuple[Asset, ...]:
+        assets: list[Asset] = []
+        for asset_id in asset_ids:
+            asset = await self.read(asset_id)
+            if asset is not None:
+                assets.append(asset)
+        return tuple(assets)
+
 
 class FakeProcessingJobRepository:
     """In-memory ProcessingJob repository with reusable lookup semantics."""
