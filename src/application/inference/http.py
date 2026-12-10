@@ -73,11 +73,12 @@ async def request(
 
             return HttpResponse(body=bytes(body), request_id=request_id)
 
-    except (TimeoutError, aiohttp.ClientError):
+    except (TimeoutError, aiohttp.ClientError) as exc:
         raise ProviderError(
             provider,
             ProviderErrorType.UNAVAILABLE if read_only else ProviderErrorType.UNKNOWN,
             request_id=request_id,
+            code=type(exc).__name__,
         ) from None
 
 

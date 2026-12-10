@@ -126,7 +126,8 @@ uv run pytest tests/integration -m "not live_provider"
 # E2E (нужен docker compose: postgres, temporal, s3)
 uv run pytest tests/e2e -m e2e
 
-# Live smoke (реальные ключи, вне default CI)
+# Live smoke + live e2e pipeline (реальные ключи, вне default CI)
+# fast/direct (AI Tunnel whisper-1) + accurate/async (SpeechKit general)
 MEDIA_LIVE=1 uv run pytest tests/live -m live_provider
 
 # Coverage
@@ -138,7 +139,7 @@ uv run pytest tests/unit tests/integration \
 ```
 
 Default CI: `unit` + `integration -m "not live_provider"`.  
-E2E / load / live / benchmarks — отдельные прогоны.
+E2E / load / live / benchmarks — отдельные прогоны. Без `MEDIA_LIVE=1` live-тесты skip.
 
 Используется `--import-mode=importlib`.
 

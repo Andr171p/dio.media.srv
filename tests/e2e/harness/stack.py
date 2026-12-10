@@ -16,6 +16,7 @@ from tests.e2e.harness.env import (
     SIMULATOR_BASE_URL,
     SIMULATOR_HOST,
     SIMULATOR_PORT,
+    ProviderMode,
     apply_e2e_env,
 )
 
@@ -56,20 +57,20 @@ def infra_available() -> bool:
     )
 
 
-def _run_alembic() -> None:
+def _run_alembic(*, providers: ProviderMode = "simulator") -> None:
     from alembic import command
     from alembic.config import Config
     from ddf.infra.database.sqlalchemy import PostgresConfig
 
-    apply_e2e_env()
+    apply_e2e_env(providers=providers)
     pg = PostgresConfig()
     config = Config(str(ROOT / "alembic.ini"))
     config.set_main_option("sqlalchemy.url", pg.uri.replace("+asyncpg", ""))
     command.upgrade(config, "head")
 
 
-def _ensure_bucket_versioning() -> None:
-    apply_e2e_env()
+def _ensure_bucket_versioning(*, providers: ProviderMode = "simulator") -> None:
+    apply_e2e_env(providers=providers)
     try:
         import boto3
         from botocore.client import Config
@@ -101,6 +102,7 @@ class ManagedStack:
     host: str = DEFAULT_HOST
     port: int = DEFAULT_PORT
     simulator_url: str = SIMULATOR_BASE_URL
+    providers: ProviderMode = "simulator"
     _processes: list[subprocess.Popen[bytes]] = field(default_factory=list)
     _process_names: list[str] = field(default_factory=list)
     _log_files: list = field(default_factory=list)
@@ -114,9 +116,10 @@ class ManagedStack:
         }
 
     def _child_env(self, *, otel_service: str | None = None) -> dict[str, str]:
-        apply_e2e_env()
+        apply_e2e_env(providers=self.providers)
         env = os.environ.copy()
         env["PYTHONUNBUFFERED"] = "1"
+        env["MEDIA_PROVIDER_MODE"] = self.providers
         env.setdefault("S3_BUCKET", env.get("S3_ORIGINALS_BUCKET", "media-originals"))
         env.setdefault("SRV_IAM_BASE_URL", "http://127.0.0.1:9")
         env.setdefault("UPLOAD_MULTIPART_THRESHOLD_BYTES", str(5 * 1024 * 1024))
@@ -158,27 +161,28 @@ class ManagedStack:
         ]
 
     def start(self) -> None:
-        apply_e2e_env()
-        _run_alembic()
-        _ensure_bucket_versioning()
-        apply_e2e_env()
+        apply_e2e_env(providers=self.providers)
+        _run_alembic(providers=self.providers)
+        _ensure_bucket_versioning(providers=self.providers)
+        apply_e2e_env(providers=self.providers)
 
-        self._spawn(
-            [
-                sys.executable,
-                "-m",
-                "uvicorn",
-                "tests.support.provider_simulator.app:app",
-                "--host",
-                SIMULATOR_HOST,
-                "--port",
-                str(SIMULATOR_PORT),
-                "--log-level",
-                "warning",
-            ],
-            "simulator.log",
-        )
-        self._wait_url(f"{self.simulator_url}/health", label="simulator")
+        if self.providers == "simulator":
+            self._spawn(
+                [
+                    sys.executable,
+                    "-m",
+                    "uvicorn",
+                    "tests.support.provider_simulator.app:app",
+                    "--host",
+                    SIMULATOR_HOST,
+                    "--port",
+                    str(SIMULATOR_PORT),
+                    "--log-level",
+                    "warning",
+                ],
+                "simulator.log",
+            )
+            self._wait_url(f"{self.simulator_url}/health", label="simulator")
 
         self._spawn(
             [
