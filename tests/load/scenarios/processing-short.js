@@ -3,7 +3,7 @@
  *
  * Requires managed stack + provider simulator. Env: BASE_URL, TOKEN, NAMESPACE, RATE, DURATION
  */
-import { check, sleep } from "k6";
+import { check } from "k6";
 import { Trend } from "k6/metrics";
 import { uuidv4 } from "https://jslib.k6.io/k6-utils/1.4.0/index.js";
 
@@ -16,11 +16,11 @@ import {
   prepareUpload,
   putPresigned,
 } from "../lib/media.js";
+import { pollUntil } from "../lib/poll.js";
 
 const JOB_TIMEOUT_MS = Number(__ENV.JOB_TIMEOUT_MS || 120000);
 const rate = Math.max(1, RATE);
 const timeToSucceeded = new Trend("processing_time_to_succeeded_ms", true);
-// Real silent PCM WAV — invalid "xxx" payloads fail FFmpeg preparation under load.
 const wavBytes = open("../../resources/audio/load-short.wav", "b");
 const FILE_SIZE_BYTES = wavBytes.byteLength;
 
@@ -61,15 +61,13 @@ export default function () {
   const assetId = complete.json().assetId;
 
   const deadline = Date.now() + JOB_TIMEOUT_MS;
-  let ready = false;
-  while (Date.now() < deadline) {
-    const asset = getAsset(assetId);
-    if (asset.status === 200 && asset.json().status === "ready") {
-      ready = true;
-      break;
-    }
-    sleep(0.3);
-  }
+  const ready = pollUntil(
+    () => {
+      const asset = getAsset(assetId);
+      return asset.status === 200 && asset.json().status === "ready";
+    },
+    { deadlineMs: deadline },
+  );
   if (!ready) {
     return;
   }
@@ -86,18 +84,27 @@ export default function () {
   }
   const jobId = created.json().id;
 
-  while (Date.now() < deadline) {
-    const job = getProcessingJob(assetId, jobId);
-    if (job.status === 200) {
+  let terminal = null;
+  pollUntil(
+    () => {
+      const job = getProcessingJob(assetId, jobId);
+      if (job.status !== 200) {
+        return false;
+      }
       const status = job.json().status;
       if (status === "succeeded" || status === "failed" || status === "cancelled") {
-        if (status === "succeeded") {
-          timeToSucceeded.add(Date.now() - started);
-        }
-        check(job, { "job succeeded": (r) => r.json().status === "succeeded" });
-        return;
+        terminal = job;
+        return true;
       }
+      return false;
+    },
+    { deadlineMs: deadline },
+  );
+
+  if (terminal !== null) {
+    if (terminal.json().status === "succeeded") {
+      timeToSucceeded.add(Date.now() - started);
     }
-    sleep(0.4);
+    check(terminal, { "job succeeded": (r) => r.json().status === "succeeded" });
   }
 }

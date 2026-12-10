@@ -1,7 +1,6 @@
 /**
  * Burst: many jobs in a short window (shared-iterations).
  */
-import { sleep } from "k6";
 import { uuidv4 } from "https://jslib.k6.io/k6-utils/1.4.0/index.js";
 
 import {
@@ -12,6 +11,7 @@ import {
   prepareUpload,
   putPresigned,
 } from "../lib/media.js";
+import { pollUntil } from "../lib/poll.js";
 
 const ITERATIONS = Number(__ENV.ITERATIONS || 100);
 const VUS = Number(__ENV.VUS || 20);
@@ -45,21 +45,28 @@ export default function () {
   const assetId = complete.json().assetId;
 
   const deadline = Date.now() + 120000;
-  while (Date.now() < deadline) {
-    const asset = getAsset(assetId);
-    if (asset.status === 200 && asset.json().status === "ready") break;
-    sleep(0.3);
-  }
+  pollUntil(
+    () => {
+      const asset = getAsset(assetId);
+      return asset.status === 200 && asset.json().status === "ready";
+    },
+    { deadlineMs: deadline },
+  );
 
   const created = createProcessingJob(assetId, {
     operation: "transcribe",
+    schemaVersion: 1,
     params: { profile: "fast", language: "ru" },
   });
   if (!(created.status === 202 || created.status === 200)) return;
   const jobId = created.json().id;
-  while (Date.now() < deadline) {
-    const job = getProcessingJob(assetId, jobId);
-    if (job.status === 200 && ["succeeded", "failed", "cancelled"].includes(job.json().status)) return;
-    sleep(0.4);
-  }
+  pollUntil(
+    () => {
+      const job = getProcessingJob(assetId, jobId);
+      return (
+        job.status === 200 && ["succeeded", "failed", "cancelled"].includes(job.json().status)
+      );
+    },
+    { deadlineMs: deadline },
+  );
 }

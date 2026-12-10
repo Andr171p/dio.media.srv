@@ -1,5 +1,3 @@
-from datetime import timedelta
-
 from temporalio.client import Client
 from temporalio.worker import Worker
 
@@ -10,7 +8,7 @@ from .config import TranscriptionWorkerConfig
 from .runtime import serve_workers
 
 
-def create_transcription_worker(client: Client) -> Worker:
+def create_transcription_worker(client: Client, *, config: TranscriptionWorkerConfig) -> Worker:
     from src.infra.temporal.activities import transcription
     from src.infra.temporal.workflows.transcription import TranscriptionWorkflow
 
@@ -28,9 +26,9 @@ def create_transcription_worker(client: Client) -> Worker:
             transcription.stage_transcript,
             transcription.publish_transcript,
         ],
-        max_concurrent_activities=16,
-        max_concurrent_workflow_tasks=16,
-        graceful_shutdown_timeout=timedelta(seconds=60),
+        max_concurrent_activities=config.max_concurrent_activities,
+        max_concurrent_workflow_tasks=config.max_concurrent_workflow_tasks,
+        graceful_shutdown_timeout=config.graceful_shutdown_timeout,
     )
 
 
@@ -44,7 +42,7 @@ async def run_transcription_worker(client: Client) -> None:
     )
 
     async with transcription_deps_scope(limits=limits):
-        await serve_workers(create_transcription_worker(client))
+        await serve_workers(create_transcription_worker(client, config=config))
 
 
 __all__ = ["create_transcription_worker", "run_transcription_worker"]

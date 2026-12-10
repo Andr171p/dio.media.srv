@@ -112,7 +112,7 @@ class ManagedStack:
             "Content-Type": "application/json",
         }
 
-    def _child_env(self) -> dict[str, str]:
+    def _child_env(self, *, otel_service: str | None = None) -> dict[str, str]:
         apply_e2e_env()
         env = os.environ.copy()
         env["PYTHONUNBUFFERED"] = "1"
@@ -120,16 +120,27 @@ class ManagedStack:
         env.setdefault("SRV_IAM_BASE_URL", "http://127.0.0.1:9")
         env.setdefault("UPLOAD_MULTIPART_THRESHOLD_BYTES", str(5 * 1024 * 1024))
         env.setdefault("UPLOAD_MULTIPART_PART_SIZE_BYTES", str(5 * 1024 * 1024))
+        if os.getenv("OBSERVABILITY_ENABLED", "").lower() in {"1", "true", "yes"}:
+            env["OBSERVABILITY_ENABLED"] = "true"
+            env.setdefault("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:4318")
+            if otel_service:
+                env["OTEL_SERVICE_NAME"] = otel_service
         return env
 
-    def _spawn(self, args: list[str], log_name: str) -> subprocess.Popen[bytes]:
+    def _spawn(
+        self,
+        args: list[str],
+        log_name: str,
+        *,
+        otel_service: str | None = None,
+    ) -> subprocess.Popen[bytes]:
         LOG_DIR.mkdir(parents=True, exist_ok=True)
         log_path = LOG_DIR / log_name
         log_file = log_path.open("wb")
         process = subprocess.Popen(
             args,
             cwd=str(ROOT),
-            env=self._child_env(),
+            env=self._child_env(otel_service=otel_service),
             stdout=log_file,
             stderr=subprocess.STDOUT,
         )
@@ -174,17 +185,31 @@ class ManagedStack:
                 "info",
             ],
             "api.log",
+            otel_service="media-api",
         )
-        self._spawn([sys.executable, "-m", "tests.e2e.harness.workers"], "workers-media.log")
+        self._spawn(
+            [sys.executable, "-m", "tests.e2e.harness.workers"],
+            "workers-media.log",
+            otel_service="media-workers-media",
+        )
         self._spawn(
             [sys.executable, "-m", "src.bootstrap.workers", "processing"],
             "workers-processing.log",
+            otel_service="media-workers-processing",
         )
+        transcription_replicas = max(1, int(os.getenv("MEDIA_E2E_TRANSCRIPTION_REPLICAS", "1")))
+        for index in range(transcription_replicas):
+            suffix = "" if index == 0 else f"-{index + 1}"
+            self._spawn(
+                [sys.executable, "-m", "src.bootstrap.workers", "transcription"],
+                f"workers-transcription{suffix}.log",
+                otel_service=f"media-workers-transcription{suffix}",
+            )
         self._spawn(
-            [sys.executable, "-m", "src.bootstrap.workers", "transcription"],
-            "workers-transcription.log",
+            [sys.executable, "-m", "tests.e2e.harness.relay"],
+            "relay.log",
+            otel_service="media-outbox-relay",
         )
-        self._spawn([sys.executable, "-m", "tests.e2e.harness.relay"], "relay.log")
         self._wait_url(f"{self.base_url}/openapi.json", label="api")
         # Fail fast if a worker died during boot (e.g. missing optional deps).
         time.sleep(1.5)

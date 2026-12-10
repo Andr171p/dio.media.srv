@@ -1,12 +1,21 @@
 global:
-  scrape_interval: 15s
-  evaluation_interval: 15s
+  scrape_interval: 10s
+  evaluation_interval: 10s
 
 scrape_configs:
   - job_name: prometheus
     static_configs:
       - targets: ["localhost:9090"]
 
+  # OTLP → Prometheus exporter (option A). App does not need /metrics.
+  - job_name: otel-collector
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["otel-collector:8889"]
+        labels:
+          service: otel-collector
+
+  # Legacy direct scrape (optional; media API currently has no /metrics).
   - job_name: media-api
     metrics_path: /metrics
     static_configs:

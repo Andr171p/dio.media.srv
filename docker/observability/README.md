@@ -1,14 +1,35 @@
-# Локальный мониторинг (Prometheus + Grafana)
+# Локальный мониторинг (OTLP → Prometheus → Grafana)
 
-Нужен для наблюдения за load/e2e прогонами.
+Вариант **A**: приложение шлёт OTLP HTTP на collector; Prometheus скрейпит collector; Grafana читает Prometheus.
 
 ```bash
-docker compose up -d prometheus grafana
+docker compose up -d otel-collector prometheus grafana
 ```
 
-- Prometheus: http://localhost:9090  
-- Grafana: http://localhost:3000 (admin/admin по умолчанию)
+| Сервис | URL |
+|---|---|
+| Grafana | http://localhost:3000 (`admin` / `admin`) |
+| Dashboard | http://localhost:3000/d/media-load-overview/media-load-overview |
+| Prometheus | http://localhost:9090 |
+| Collector Prom | http://localhost:8889/metrics |
+| OTLP HTTP | `http://127.0.0.1:4318` |
 
-Datasource Prometheus провижинится автоматически. Дашборд **Media Load Overview** — стартовый; дополняйте метриками DDF/`/metrics` API и Temporal по мере необходимости.
+## Env для API / workers (host ManagedStack / load)
 
-`prometheus.yml` скрейпит `host.docker.internal:18080/metrics` (managed E2E API). Если метрики на другом порту — поправьте targets.
+```bash
+OBSERVABILITY_ENABLED=true
+OTEL_SERVICE_NAME=media-api          # обязательно; у workers — своё имя
+OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
+```
+
+Load-сессия включает это сама:
+
+```bash
+uv run python -m tests.load.harness.run_load_session --keep-seconds 90
+```
+
+## Важно
+
+- `/metrics` на Media API **не нужен** — scrape идёт с `otel-collector:8889`.
+- Без collector при `OBSERVABILITY_ENABLED=true` в логах будут ошибки export на `:4318`.
+- Traces сейчас только в debug-логах collector; для UI трейсов добавьте Tempo/Jaeger отдельно.
