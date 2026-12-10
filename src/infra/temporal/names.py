@@ -8,6 +8,7 @@ class ActivityName:
     RECORD_INGESTION_FAILURE = "media.ingestion.record_failure"
 
     # security
+    RESOLVE_SCAN_TARGET = "media.asset.resolve_scan_target"
     SCAN_ASSET = "media.asset.scan"
     APPLY_SECURITY_REPORT = "media.asset.apply_security_report"
 

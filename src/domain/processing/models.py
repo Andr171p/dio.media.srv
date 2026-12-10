@@ -10,6 +10,12 @@ from typing_extensions import Doc
 
 from src.domain.assets import AssetRef, AssetScope
 
+from .events import (
+    ProcessingJobCancellationRequested,
+    ProcessingJobCancelled,
+    ProcessingJobFailed,
+    ProcessingJobSucceeded,
+)
 from .exceptions import InvalidProcessingStateError, ProcessingResultConflictError
 from .types import JsonObject, ProcessingStatus
 from .vo import ProcessingFailure
@@ -85,6 +91,7 @@ class ProcessingJob(AggregateRoot):
         self.artifacts = artifacts
 
         self._finish(ProcessingStatus.SUCCEEDED, now)
+        self.register_event(ProcessingJobSucceeded(job_id=self.id, occurred_on=now))
 
         return True
 
@@ -96,6 +103,7 @@ class ProcessingJob(AggregateRoot):
 
         self.failure = failure
         self._finish(ProcessingStatus.FAILED, now)
+        self.register_event(ProcessingJobFailed(job_id=self.id, occurred_on=now))
 
         return True
 
@@ -110,11 +118,13 @@ class ProcessingJob(AggregateRoot):
 
         if self.status == ProcessingStatus.PENDING:
             self._finish(ProcessingStatus.CANCELLED, now)
+            self.register_event(ProcessingJobCancelled(job_id=self.id, occurred_on=now))
         else:
             self._require_status(ProcessingStatus.RUNNING)
 
             self.status = ProcessingStatus.CANCELLING
             self.updated_at = now
+            self.register_event(ProcessingJobCancellationRequested(job_id=self.id, occurred_on=now))
 
         return True
 
@@ -124,6 +134,7 @@ class ProcessingJob(AggregateRoot):
 
         self._require_status(ProcessingStatus.CANCELLING)
         self._finish(ProcessingStatus.CANCELLED, now)
+        self.register_event(ProcessingJobCancelled(job_id=self.id, occurred_on=now))
 
         return True
 

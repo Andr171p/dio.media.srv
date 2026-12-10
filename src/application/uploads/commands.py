@@ -12,9 +12,7 @@ from ddf.domain.exceptions import InvalidStateError
 from src.application.assets.access import ensure_scope_access
 from src.application.assets.repositories import AssetRepository
 from src.application.auth import Auth
-from src.domain.assets.models import Asset
-from src.domain.assets.types import AssetStatus
-from src.domain.assets.vo import AssetScope, BlobRef
+from src.domain.assets import Asset, AssetScope, AssetStatus, BlobRef, logic
 from src.domain.uploads import (
     UploadMode,
     UploadSession,
@@ -78,12 +76,7 @@ async def create_upload(
 
     mode = resolve_upload_mode(dto.size_bytes, config)
 
-    asset = Asset(
-        scope=scope,
-        created_by=auth.id,
-        created_at=now,
-        status=AssetStatus.PENDING,
-    )
+    asset = logic.create_asset(scope=scope, created_by=auth.id, created_at=now)
 
     upload = UploadSession(
         id=upload_id,

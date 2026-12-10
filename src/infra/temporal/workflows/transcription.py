@@ -6,12 +6,14 @@ from temporalio import workflow
 from temporalio.exceptions import ActivityError, ApplicationError, is_cancelled_exception
 
 with workflow.unsafe.imports_passed_through():
+    from src.application.ingestion.dtos import ScanTarget
     from src.application.transcription.dtos import PreparedRecognition, RecognitionResultRef, RecognitionTarget
     from src.application.transcription.types import RecognitionMode
     from src.domain.processing import ProcessingStatus
+    from src.infra.temporal.contracts import ApplySecurityReportInput, ScanOutcome
     from src.infra.temporal.names import ActivityName, WorkflowName
-    from src.infra.temporal.policies import DEFAULT_RETRY_POLICY
-    from src.infra.temporal.queues import TRANSCRIPTION_TASK_QUEUE
+    from src.infra.temporal.policies import DEFAULT_RETRY_POLICY, PERSISTENCE_RETRY, SECURITY_RETRY
+    from src.infra.temporal.queues import CORE_QUEUE, SECURITY_QUEUE, TRANSCRIPTION_TASK_QUEUE
 
     from .processing import cancel_processing, confirm_processing_cancellation, fail_processing, start_processing
 
@@ -194,6 +196,46 @@ async def _publish(job_id: UUID, asset_id: UUID) -> None:
         heartbeat_timeout=timedelta(seconds=30),
         cancellation_type=WAIT_CANCELLATION,
         retry_policy=DEFAULT_RETRY_POLICY,
+    )
+
+
+async def _ensure_asset_ready(asset_id: UUID) -> None:
+    """Сканирует generated ``Asset`` и переводит его в ``READY`` перед публикацией ``ProcessingJob``."""
+
+    target = await workflow.execute_activity(
+        ActivityName.RESOLVE_SCAN_TARGET,
+        asset_id,
+        result_type=ScanTarget | None,
+        task_queue=CORE_QUEUE,
+        start_to_close_timeout=timedelta(seconds=30),
+        schedule_to_close_timeout=timedelta(minutes=5),
+        retry_policy=PERSISTENCE_RETRY,
+    )
+
+    if target is None:
+        return
+
+    scanned = await workflow.execute_activity(
+        ActivityName.SCAN_ASSET,
+        target,
+        result_type=ScanOutcome,
+        task_queue=SECURITY_QUEUE,
+        start_to_close_timeout=timedelta(minutes=10),
+        schedule_to_close_timeout=timedelta(hours=1),
+        heartbeat_timeout=timedelta(seconds=30),
+        retry_policy=SECURITY_RETRY,
+    )
+
+    if scanned.report is None:
+        return
+
+    await workflow.execute_activity(
+        ActivityName.APPLY_SECURITY_REPORT,
+        ApplySecurityReportInput(asset_id=asset_id, report=scanned.report),
+        task_queue=CORE_QUEUE,
+        start_to_close_timeout=timedelta(seconds=30),
+        schedule_to_close_timeout=timedelta(minutes=5),
+        retry_policy=PERSISTENCE_RETRY,
     )
 
 

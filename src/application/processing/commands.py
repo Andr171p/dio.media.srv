@@ -2,6 +2,7 @@ from copy import deepcopy
 from datetime import UTC, datetime
 from uuid import UUID
 
+from ddf.application.exceptions import UniqueConstraintViolationError
 from ddf.application.outbox import OutboxStore, save_events_to_outbox
 from ddf.application.uow import UnitOfWork
 from ddf.application.utils import get_or_raise_not_found
@@ -9,7 +10,7 @@ from ddf.application.utils import get_or_raise_not_found
 from src.application.assets import AssetRepository, read_scoped_asset
 from src.application.auth import Auth
 from src.domain.assets import Asset, AssetOrigin, AssetRef, AssetScope, AssetStatus
-from src.domain.processing import ProcessingFailure, ProcessingJob, ProcessingStatus
+from src.domain.processing import ProcessingFailure, ProcessingJob, ProcessingStatus, logic
 
 from .config import ProcessingConfig
 from .dtos import CreateProcessingJobDTO, ProcessingResult
@@ -23,6 +24,23 @@ from .operations import resolve_operation
 from .queries import get_asset_job
 from .repositories import ProcessingJobRepository
 from .validation import validate_processing
+
+
+async def _reuse_or_raise_cancellation(
+    *,
+    asset_id: UUID,
+    fingerprint: str,
+    job_repository: ProcessingJobRepository,
+    cause: BaseException,
+) -> ProcessingJob:
+    existing = await job_repository.find_reusable(asset_id=asset_id, fingerprint=fingerprint)
+    if existing is None:
+        raise cause
+
+    if existing.status == ProcessingStatus.CANCELLING:
+        raise ProcessingCancellationInProgressError(existing.id) from cause
+
+    return existing
 
 
 async def create_processing_job(
@@ -72,7 +90,7 @@ async def create_processing_job(
         return existing
 
     now = datetime.now(UTC)
-    job = ProcessingJob(
+    job = logic.create_processing_job(
         asset_id=asset.id,
         scope=asset.scope,
         operation=request.operation,
@@ -82,15 +100,21 @@ async def create_processing_job(
         schema_version=request.schema_version,
         processor_version=request.processor_version,
         result_version=request.result_version,
-        status=ProcessingStatus.PENDING,
-        created_at=now,
-        updated_at=now,
+        now=now,
     )
 
-    await job_repository.create(job)
-    await save_events_to_outbox(outbox, job)
-
-    await uow.commit()
+    try:
+        await job_repository.create(job)
+        await save_events_to_outbox(outbox, job)
+        await uow.commit()
+    except UniqueConstraintViolationError as exc:
+        await uow.rollback()
+        return await _reuse_or_raise_cancellation(
+            asset_id=asset_id,
+            fingerprint=fingerprint,
+            job_repository=job_repository,
+            cause=exc,
+        )
 
     return job
 

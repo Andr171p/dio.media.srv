@@ -18,7 +18,9 @@ class AssetOrm(Base, EntityMixin, VersionedMixin):
     organization_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
     namespace: Mapped[Str255]
     status: Mapped[str] = mapped_column(String(32), nullable=False)
+    origin: Mapped[str] = mapped_column(String(32), nullable=False, server_default=text("'uploaded'"))
     created_by: Mapped[UuidNull]
+    generated_by_job_id: Mapped[UuidNull]
 
     meta_filename: Mapped[str | None] = mapped_column(String(512), nullable=True)
     meta_content_type: Mapped[str | None] = mapped_column(String(255), nullable=True)

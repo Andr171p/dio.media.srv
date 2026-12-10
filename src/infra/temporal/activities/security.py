@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from uuid import UUID
 
 from ddf.application.utils import get_or_raise_not_found
 from temporalio import activity
@@ -14,6 +15,35 @@ from src.infra.temporal.dependencies.media import get_media_deps, scanner, secur
 from src.infra.temporal.names import ActivityName
 
 from .utils import heartbeat_every
+
+
+@activity.defn(name=ActivityName.RESOLVE_SCAN_TARGET)
+async def resolve_scan_target(asset_id: UUID) -> ScanTarget | None:
+    """Возвращает цель сканирования для ``QUARANTINED`` asset либо ``None``, если уже ``READY``."""
+
+    deps = get_media_deps()
+
+    async with session_factory() as uow:
+        asset = await get_or_raise_not_found(deps.asset_repository(uow).read, asset_id, Asset)
+
+        if asset.status is AssetStatus.READY:
+            return None
+
+        if asset.status is not AssetStatus.QUARANTINED:
+            raise ApplicationError(
+                f"Asset {asset_id} is not ready for security publication (status={asset.status.value}).",
+                type="AssetNotQuarantined",
+                non_retryable=True,
+            )
+
+        if asset.blob is None or asset.meta is None:
+            raise ApplicationError(
+                f"Asset {asset_id} is missing blob or metadata.",
+                type="AssetIncomplete",
+                non_retryable=True,
+            )
+
+        return ScanTarget(asset_id=asset.id, blob=asset.blob, size_bytes=asset.meta.size_bytes)
 
 
 @activity.defn(name=ActivityName.SCAN_ASSET)

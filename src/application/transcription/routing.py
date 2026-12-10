@@ -4,9 +4,9 @@ from src.application.audio.config import AudioChunkingConfig, audio_chunking_con
 from src.application.inference.dtos import ModelRef
 
 from .config import TranscriptionConfig
-from .dtos import TranscriptionProfile, TranscriptionSpec
+from .dtos import TranscriptionSpec
 from .exceptions import UnsupportedTranscriptionConfigurationError
-from .recognizer import RecognitionMode
+from .types import RecognitionMode, TranscriptionProfile
 
 
 class TranscriptionRoute(BaseModel):
@@ -22,15 +22,19 @@ class TranscriptionRoute(BaseModel):
 def resolve_transcription_route(spec: TranscriptionSpec, config: TranscriptionConfig) -> TranscriptionRoute:
     """Разрешает режим и профиль транскрибации на основе переданного спека и конфигурации."""
 
-    match TranscriptionProfile:
+    match spec.profile:
         case TranscriptionProfile.FAST:
             if spec.diarization:
                 raise UnsupportedTranscriptionConfigurationError("Fast profile does not support diarization")
 
-            return TranscriptionRoute(model=config.fast_model, mode=...)
+            return TranscriptionRoute(model=config.fast_model, mode=RecognitionMode.DIRECT)
 
         case TranscriptionProfile.ACCURATE:
-            return TranscriptionRoute(model=config.accurate_model, mode=..., chunking=audio_chunking_config)
+            return TranscriptionRoute(
+                model=config.accurate_model,
+                mode=RecognitionMode.ASYNC,
+                chunking=audio_chunking_config,
+            )
 
     raise UnsupportedTranscriptionConfigurationError(f"Unsupported profile: {spec.profile}")
 

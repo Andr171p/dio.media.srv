@@ -1,3 +1,4 @@
+from . import logic
 from .consts import PRIMARY_STORAGE_ID
 from .ids import generated_asset_id
 from .models import Asset
@@ -16,4 +17,5 @@ __all__ = [
     "ChecksumAlgorithm",
     "FileMeta",
     "generated_asset_id",
+    "logic",
 ]

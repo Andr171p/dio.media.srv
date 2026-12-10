@@ -8,7 +8,7 @@ from ddf.application.utils import get_or_raise_not_found
 from src.application.auth import Auth
 from src.application.processing import ProcessingJobRepository
 from src.application.processing.exceptions import ProcessingNotRunningError, ProcessingSourceUnavailableError
-from src.domain.assets import Asset, AssetOrigin, AssetScope, AssetStatus, BlobRef, FileMeta, generated_asset_id
+from src.domain.assets import Asset, AssetOrigin, AssetScope, AssetStatus, BlobRef, FileMeta, generated_asset_id, logic
 from src.domain.processing import ProcessingJob, ProcessingStatus
 
 from .access import read_scoped_asset
@@ -85,11 +85,10 @@ def _build_generated_asset(
     if not source.is_ready:
         raise ProcessingSourceUnavailableError(source.id)
 
-    asset = Asset(
-        id=asset_id,
+    asset = logic.create_asset(
+        asset_id=asset_id,
         scope=source.scope,
         origin=AssetOrigin.GENERATED,
-        status=AssetStatus.PENDING,
         generated_by_job_id=job.id,
     )
     asset.mark_uploaded(meta=meta, blob=blob)

@@ -9,12 +9,18 @@ from ddf.infra.outbox.sqlalchemy import PostgresOutboxListener, SqlAlchemyOutbox
 from ddf.infra.outbox.worker import OutboxWorkerConfig
 
 from src.domain.assets.events import AssetDeletionRequested
+from src.domain.processing import ProcessingJobCancellationRequested, ProcessingJobCreated
 from src.domain.uploads.events import UploadCompletionRequested
 from src.infra.database.connection import create_database
 from src.infra.outbox import OUTBOX_CHANNEL
 from src.infra.temporal.client import connect
 from src.infra.temporal.config import TemporalConfig
-from src.infra.temporal.handlers import handle_asset_deletion_requested, handle_upload_completion_requested
+from src.infra.temporal.handlers import (
+    handle_asset_deletion_requested,
+    handle_processing_job_cancellation_requested,
+    handle_processing_job_created,
+    handle_upload_completion_requested,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +38,10 @@ async def run_outbox_relay() -> None:
                 await handle_asset_deletion_requested(event, client=temporal_client)
             elif isinstance(event, UploadCompletionRequested):
                 await handle_upload_completion_requested(event, client=temporal_client)
+            elif isinstance(event, ProcessingJobCreated):
+                await handle_processing_job_created(event, client=temporal_client)
+            elif isinstance(event, ProcessingJobCancellationRequested):
+                await handle_processing_job_cancellation_requested(event, client=temporal_client)
 
     @asynccontextmanager
     async def _processor_factory() -> AsyncIterator[OutboxProcessor]:
