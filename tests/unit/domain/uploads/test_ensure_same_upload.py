@@ -1,11 +1,15 @@
+"""Guarantees upload/asset binding consistency checks."""
+
+from __future__ import annotations
+
 from uuid import uuid4
 
 import pytest
 
 from src.domain.uploads.exceptions import UploadConflictError, UploadNotFoundError
 from src.domain.uploads.logic import ensure_same_upload
-from tests.factories.assets import build_asset, build_asset_scope, build_file_meta
-from tests.factories.uploads import build_open_single_session, build_upload_spec
+from tests.support.factories.assets import build_asset, build_asset_scope, build_file_meta
+from tests.support.factories.uploads import build_open_single_session, build_upload_spec
 
 
 def test_ensure_same_upload_success():

@@ -10,6 +10,12 @@ from src.api.health import health_state
 
 @pytest.mark.asyncio
 async def test_health_endpoints_follow_lifespan_and_dependencies(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AITUNNEL_API_KEY", "unit-test-key")
+    monkeypatch.setenv("SPEECHKIT_API_KEY", "unit-test-key")
+    monkeypatch.setenv("TRANSCRIPTION_FAST_MODEL__PROVIDER", "aitunnel")
+    monkeypatch.setenv("TRANSCRIPTION_FAST_MODEL__ID", "fast")
+    monkeypatch.setenv("TRANSCRIPTION_ACCURATE_MODEL__PROVIDER", "yandex_cloud")
+    monkeypatch.setenv("TRANSCRIPTION_ACCURATE_MODEL__ID", "accurate")
     monkeypatch.setattr(health_state, "started", False)
     monkeypatch.setattr(health_state, "draining", False)
 

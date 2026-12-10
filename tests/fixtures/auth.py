@@ -4,7 +4,7 @@ from uuid import UUID
 import pytest
 
 from src.application.auth import Auth, AuthType, AuthUser
-from tests.factories.auth import STUB_ORGANIZATION_ID, build_auth_user, build_service_auth
+from tests.support.factories.auth import STUB_ORGANIZATION_ID, build_auth_user, build_service_auth
 
 DEFAULT_NAMESPACE = "media-tests"
 

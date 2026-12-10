@@ -13,7 +13,13 @@ from src.infra.database.connection import create_database
 
 ROOT = Path(__file__).resolve().parents[2]
 POSTGRES_IMAGE = "postgres:18.6-alpine"
-TRUNCATE_TABLES = ("outbox_messages", "upload_sessions", "assets")
+TRUNCATE_TABLES = (
+    "outbox_messages",
+    "inference_calls",
+    "processing_jobs",
+    "upload_sessions",
+    "assets",
+)
 
 
 @pytest.fixture(scope="session")

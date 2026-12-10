@@ -6,7 +6,7 @@ from httpx import AsyncClient
 
 from src.api.dependencies.auth import get_current_auth
 from src.application.uploads.config import MiB
-from tests.factories.auth import STUB_ORGANIZATION_ID, build_auth_user
+from tests.support.factories.auth import STUB_ORGANIZATION_ID, build_auth_user
 from tests.integration.helpers import assets_url, create_upload_body, response_error_code, uploads_url
 
 pytestmark = [pytest.mark.integration, pytest.mark.security]
@@ -26,7 +26,7 @@ async def test_missing_token_returns_unauthorized(app, api_client: AsyncClient, 
 def test_other_organization_scope_access_denied() -> None:
     from src.application.assets.access import ensure_scope_access
     from src.application.auth import PermissionDeniedError
-    from tests.factories.assets import build_asset_scope
+    from tests.support.factories.assets import build_asset_scope
 
     auth = build_auth_user(email="scope-mismatch@example.com")
     scope = build_asset_scope(organization_id=uuid4())

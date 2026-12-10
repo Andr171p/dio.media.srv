@@ -237,11 +237,19 @@ testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "session"
 asyncio_default_test_loop_scope = "session"
-addopts = "--strict-markers -ra"
+addopts = [
+    "--strict-markers",
+    "--strict-config",
+    "--import-mode=importlib",
+    "-ra",
+]
 markers = [
     "unit: isolated tests",
     "integration: infrastructure integration tests",
     "e2e: end-to-end tests",
+    "load: load tests",
+    "benchmark: performance measurements",
+    "live_provider: calls to real external AI providers",
     "security: security regression tests",
     "concurrency: concurrent execution tests",
     "resilience: fault injection and recovery tests",

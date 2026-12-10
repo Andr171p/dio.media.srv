@@ -7,8 +7,8 @@ from src.infra.database.repositories.asset import (
     security_report_from_json,
     security_report_to_json,
 )
-from tests.factories.assets import build_blob_ref, build_file_meta, build_quarantined_asset
-from tests.factories.security import build_security_report
+from tests.support.factories.assets import build_blob_ref, build_file_meta, build_quarantined_asset
+from tests.support.factories.security import build_security_report
 
 
 def test_security_report_json_roundtrip():

@@ -1,3 +1,7 @@
+"""Guarantees security policy gates before scan and publish."""
+
+from __future__ import annotations
+
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
@@ -18,13 +22,13 @@ from src.application.security.policies import (
 )
 from src.domain.assets.security import SecurityVerdict
 from src.domain.assets.types import AssetStatus
-from tests.factories.assets import (
+from tests.support.factories.assets import (
     build_asset,
     build_blob_ref,
     build_file_meta,
     build_quarantined_asset,
 )
-from tests.factories.security import (
+from tests.support.factories.security import (
     build_security_policy,
     build_security_report,
     fixed_security_now,

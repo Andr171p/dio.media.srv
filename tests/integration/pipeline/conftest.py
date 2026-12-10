@@ -6,7 +6,7 @@ import pytest
 from temporalio.testing import WorkflowEnvironment
 
 from src.application.uploads.config import MiB, UploadConfig
-from tests.factories.security import FakeMalwareScanner
+from tests.support.fakes.security import FakeMalwareScanner
 
 pytestmark = [pytest.mark.integration, pytest.mark.e2e]
 

@@ -22,7 +22,7 @@ from src.infra.temporal.activities import security as security_activities  # noq
 from src.infra.temporal.client import connect  # noqa: E402
 from src.infra.temporal.config import TemporalConfig  # noqa: E402
 from src.infra.temporal.dependencies import media as media_deps  # noqa: E402
-from tests.factories.security import DEFAULT_SCANNER, DEFAULT_SCANNER_VERSION  # noqa: E402
+from tests.support.factories.security import DEFAULT_SCANNER, DEFAULT_SCANNER_VERSION  # noqa: E402
 
 EICAR_MARKER = b"EICAR-STANDARD-ANTIVIRUS-TEST-FILE"
 

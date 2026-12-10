@@ -12,7 +12,7 @@ from src.application.ingestion import commands as ingestion_commands
 from src.application.security import commands as security_commands
 from src.domain.assets.types import AssetStatus
 from src.infra.temporal.activities import ingestion as ingestion_activities
-from tests.factories.security import FakeMalwareScanner
+from tests.support.fakes.security import FakeMalwareScanner
 from tests.integration.helpers import assets_url, fetch_outbox_types, prepare_put_complete
 from tests.integration.pipeline.harness import (
     await_ingestion,

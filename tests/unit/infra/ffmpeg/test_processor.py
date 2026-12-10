@@ -9,8 +9,10 @@ import pytest
 from src.application.audio.dtos import AudioChunk, AudioInfo
 from src.infra.ffmpeg.config import MediaToolsConfig
 from src.infra.ffmpeg.exceptions import FFmpegError
-from src.infra.ffmpeg.processor import FFmpegAudioProcessor
-from src.infra.ffmpeg.utils import ms_to_seconds, temporary_output_path
+from src.infra.ffmpeg.processor import FFmpegAudioProcessor, _parse_probe
+import os
+
+from src.infra.ffmpeg.utils import ms_to_seconds
 
 pytestmark = pytest.mark.unit
 
@@ -92,7 +94,7 @@ def test_parse_probe_maps_stream_and_format(processor: FFmpegAudioProcessor) -> 
         "format": {"duration": "1.2345", "bit_rate": "256000"},
     }
 
-    info = processor._parse_probe(json.dumps(payload).encode())
+    info = _parse_probe(json.dumps(payload).encode())
 
     assert info == AudioInfo(
         duration_ms=1234,
@@ -109,7 +111,7 @@ def test_parse_probe_falls_back_to_format_bitrate(processor: FFmpegAudioProcesso
         "format": {"duration": "2.0", "bit_rate": "128000"},
     }
 
-    info = processor._parse_probe(json.dumps(payload).encode())
+    info = _parse_probe(json.dumps(payload).encode())
 
     assert info.bit_rate == 128_000
     assert info.duration_ms == 2_000
@@ -118,7 +120,7 @@ def test_parse_probe_falls_back_to_format_bitrate(processor: FFmpegAudioProcesso
 
 def test_parse_probe_requires_audio_stream(processor: FFmpegAudioProcessor) -> None:
     with pytest.raises(FFmpegError, match="no audio stream"):
-        processor._parse_probe(b'{"streams":[],"format":{}}')
+        _parse_probe(b'{"streams":[],"format":{}}')
 
 
 async def test_probe_invokes_ffprobe(
@@ -154,16 +156,16 @@ async def test_normalize_writes_via_temp_file(
     source.write_bytes(b"data")
     target = tmp_path / "normalized.wav"
 
-    async def fake_run(*args: str, timeout: float = 600) -> tuple[bytes, bytes]:
-        Path(args[-1]).write_bytes(b"WAVDATA")  # noqa: ASYNC240
-        return b"", b""
+    async def fake_run_to_file(cmd: list[str], destination: Path, *, timeout: float = 600) -> None:
+        destination.write_bytes(b"WAVDATA")  # noqa: ASYNC240
 
-    monkeypatch.setattr("src.infra.ffmpeg.utils.run_process", fake_run)
+    monkeypatch.setattr("src.infra.ffmpeg.processor.run_process_to_file", fake_run_to_file)
 
     await processor.normalize(source, target, sample_rate=16_000, channels=1)
 
     assert target.read_bytes() == b"WAVDATA"
-    assert not temporary_output_path(target).exists()
+    tmp = target.with_name(f".{target.stem}.{os.getpid()}.tmp{target.suffix}")
+    assert not tmp.exists()
 
 
 async def test_extract_invokes_ffmpeg_with_chunk_bounds(
@@ -184,12 +186,11 @@ async def test_extract_invokes_ffmpeg_with_chunk_bounds(
 
     captured: dict[str, Any] = {}
 
-    async def fake_run(*args: str, timeout: float = 600) -> tuple[bytes, bytes]:
-        captured["args"] = args
-        Path(args[-1]).write_bytes(b"CHUNK")  # noqa: ASYNC240
-        return b"", b""
+    async def fake_run_to_file(cmd: list[str], destination: Path, *, timeout: float = 600) -> None:
+        captured["args"] = cmd
+        destination.write_bytes(b"CHUNK")  # noqa: ASYNC240
 
-    monkeypatch.setattr("src.infra.ffmpeg.utils.run_process", fake_run)
+    monkeypatch.setattr("src.infra.ffmpeg.processor.run_process_to_file", fake_run_to_file)
 
     await processor.extract(source, target, chunk)
 

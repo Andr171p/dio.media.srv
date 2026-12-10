@@ -5,9 +5,11 @@ from temporalio.common import WorkflowIDConflictPolicy, WorkflowIDReusePolicy
 from temporalio.exceptions import WorkflowAlreadyStartedError
 
 from src.domain.assets.events import AssetDeletionRequested
+from src.domain.processing import ProcessingJobCancellationRequested, ProcessingJobCreated
 from src.domain.uploads.events import UploadCompletionRequested
 
 from .contracts import IngestionInput
+from .dispatch import cancel_processing_workflow, start_processing_workflow
 from .queues import CORE_QUEUE
 from .workflows import AssetDeletionWorkflow, AssetIngestionWorkflow
 
@@ -38,3 +40,15 @@ async def handle_asset_deletion_requested(event: AssetDeletionRequested, *, clie
         )
     except WorkflowAlreadyStartedError:
         return
+
+
+async def handle_processing_job_created(event: ProcessingJobCreated, *, client: Client) -> None:
+    await start_processing_workflow(event.job_id, event.operation, client=client)
+
+
+async def handle_processing_job_cancellation_requested(
+    event: ProcessingJobCancellationRequested,
+    *,
+    client: Client,
+) -> None:
+    await cancel_processing_workflow(event.job_id, client=client)

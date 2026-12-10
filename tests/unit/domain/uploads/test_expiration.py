@@ -1,3 +1,7 @@
+"""Guarantees upload expiration timing and idempotency."""
+
+from __future__ import annotations
+
 from datetime import timedelta
 
 import pytest
@@ -6,7 +10,7 @@ from ddf.domain.exceptions import InvalidStateError
 from src.domain.uploads.events import UploadExpired
 from src.domain.uploads.exceptions import InvalidUploadStateError, UploadExpiredError
 from src.domain.uploads.types import UploadStatus
-from tests.factories.uploads import (
+from tests.support.factories.uploads import (
     build_open_single_session,
     build_single_upload_session,
     build_upload_target,

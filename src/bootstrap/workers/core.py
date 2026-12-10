@@ -1,3 +1,5 @@
+from typing import Any
+
 from temporalio.client import Client
 from temporalio.worker import Worker
 
@@ -35,7 +37,7 @@ async def run_core_worker(client: Client) -> None:
         await serve_workers(create_core_worker(client, config=config))
 
 
-def _core_activities():
+def _core_activities() -> list[Any]:
     from src.infra.temporal.activities import deletion as deletion_activities
     from src.infra.temporal.activities import ingestion as ingestion_activities
     from src.infra.temporal.activities import maintenance as maintenance_activities
@@ -44,6 +46,7 @@ def _core_activities():
     return [
         ingestion_activities.accept,
         ingestion_activities.record_failure,
+        security_activities.resolve_scan_target,
         security_activities.apply_report,
         deletion_activities.prepare,
         deletion_activities.complete,

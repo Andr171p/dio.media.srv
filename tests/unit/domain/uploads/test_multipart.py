@@ -1,9 +1,13 @@
+"""Guarantees multipart part sizing and validation rules."""
+
+from __future__ import annotations
+
 import pytest
 from ddf.domain.exceptions import InvalidStateError
 
 from src.domain.uploads.exceptions import InvalidUploadPartsError
 from src.domain.uploads.logic import calculate_expected_part_size, validate_part_numbers
-from tests.factories.uploads import (
+from tests.support.factories.uploads import (
     DEFAULT_PART_SIZE,
     build_multipart_upload_session,
     build_single_upload_session,

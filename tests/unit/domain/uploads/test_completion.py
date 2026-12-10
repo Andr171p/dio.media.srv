@@ -1,3 +1,7 @@
+"""Guarantees upload completion request and finalize invariants."""
+
+from __future__ import annotations
+
 import pytest
 
 from src.domain.uploads.events import UploadCompletionRequested
@@ -7,7 +11,7 @@ from src.domain.uploads.exceptions import (
     UploadCompletionConflictError,
 )
 from src.domain.uploads.types import UploadStatus
-from tests.factories.uploads import (
+from tests.support.factories.uploads import (
     DEFAULT_PART_SIZE,
     build_multipart_upload_session,
     build_open_multipart_session,

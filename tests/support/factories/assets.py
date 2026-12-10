@@ -1,8 +1,9 @@
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
+from src.domain.assets.logic import create_asset
 from src.domain.assets.models import Asset
-from src.domain.assets.types import AssetStatus
+from src.domain.assets.types import AssetOrigin, AssetStatus
 from src.domain.assets.vo import AssetScope, BlobRef, FileMeta
 
 DEFAULT_STORAGE_ID = "primary"
@@ -49,24 +50,32 @@ def build_asset(
     *,
     scope: AssetScope | None = None,
     status: AssetStatus = AssetStatus.PENDING,
+    origin: AssetOrigin = AssetOrigin.UPLOADED,
     created_by: UUID | None = None,
+    generated_by_job_id: UUID | None = None,
     meta: FileMeta | None = None,
     blob: BlobRef | None = None,
     ready_at: datetime | None = None,
     deletion_requested_at: datetime | None = None,
     asset_id: UUID | None = None,
 ) -> Asset:
-    asset = Asset(
+    asset = create_asset(
         scope=scope or build_asset_scope(),
-        status=status,
+        origin=origin,
         created_by=created_by or uuid4(),
-        meta=meta,
-        blob=blob,
-        ready_at=ready_at,
-        deletion_requested_at=deletion_requested_at,
+        generated_by_job_id=generated_by_job_id,
+        asset_id=asset_id,
     )
-    if asset_id is not None:
-        asset.id = asset_id
+    if status is not AssetStatus.PENDING:
+        asset.status = status
+    if meta is not None:
+        asset.meta = meta
+    if blob is not None:
+        asset.blob = blob
+    if ready_at is not None:
+        asset.ready_at = ready_at
+    if deletion_requested_at is not None:
+        asset.deletion_requested_at = deletion_requested_at
     return asset
 
 
@@ -80,7 +89,7 @@ def build_quarantined_asset(*, now: datetime | None = None, **kwargs) -> Asset:
 
 
 def build_ready_asset(*, now: datetime | None = None, report=None, **kwargs) -> Asset:
-    from tests.factories.security import build_security_report
+    from tests.support.factories.security import build_security_report
 
     now = now or datetime.now(UTC)
     asset = build_quarantined_asset(now=now, **kwargs)

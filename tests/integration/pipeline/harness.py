@@ -33,7 +33,7 @@ from src.infra.temporal.handlers import (
     handle_asset_deletion_requested,
     handle_upload_completion_requested,
 )
-from tests.factories.security import FakeMalwareScanner
+from tests.support.fakes.security import FakeMalwareScanner
 
 
 def _ensure_event_modules_imported() -> None:

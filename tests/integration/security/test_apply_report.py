@@ -12,8 +12,9 @@ from src.application.security.exceptions import SecurityReportInvalidError
 from src.domain.assets.security import SecurityVerdict
 from src.domain.assets.types import AssetFailureReason, AssetStatus
 from src.domain.assets.vo import BlobRef
-from tests.factories.security import FakeMalwareScanner, build_security_policy, build_security_report
 from tests.integration.helpers import fetch_outbox_types
+from tests.support.factories.security import build_security_policy, build_security_report
+from tests.support.fakes.security import FakeMalwareScanner
 from tests.integration.support import (
     accepted_file_meta,
     command_context,

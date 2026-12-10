@@ -10,7 +10,7 @@ from src.application.auth import AuthUser
 from src.domain.assets.models import Asset
 from src.domain.assets.vo import BlobRef
 from src.infra.database.repositories import SqlAlchemyAssetRepository
-from tests.factories.assets import build_asset_scope, build_file_meta, build_quarantined_asset, build_ready_asset
+from tests.support.factories.assets import build_asset_scope, build_file_meta, build_quarantined_asset, build_ready_asset
 
 pytestmark = pytest.mark.integration
 
@@ -78,7 +78,7 @@ async def seed_pending_asset(
     organization_id: UUID,
     namespace: str,
 ) -> Asset:
-    from tests.factories.assets import build_asset
+    from tests.support.factories.assets import build_asset
 
     scope = build_asset_scope(organization_id=organization_id, namespace=namespace)
     asset = build_asset(scope=scope, created_by=user_auth.id)
