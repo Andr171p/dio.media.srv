@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import os
 from http import HTTPStatus
 from uuid import UUID
 
-import boto3
 import pytest
-from botocore.client import Config
+from ddf.infra.s3 import S3Client, S3Config
 
 from src.application.processing.workspace import processing_workspace_prefix
 from tests.e2e.audio import build_pcm_wav
@@ -22,27 +20,13 @@ from tests.support.provider_simulator.scenarios import LatencyProfile, ProviderS
 pytestmark = [pytest.mark.e2e, pytest.mark.slow]
 
 
-def _s3_client():
+async def _workspace_object_count(job_id: UUID) -> int:
     apply_e2e_env()
-    return boto3.client(
-        "s3",
-        endpoint_url=os.getenv("S3_ENDPOINT_URL", "http://localhost:9000"),
-        aws_access_key_id=os.getenv("S3_ACCESS_KEY", "media"),
-        aws_secret_access_key=os.getenv("S3_SECRET_KEY", "media-dev-secret"),
-        region_name=os.getenv("S3_REGION", "us-east-1"),
-        config=Config(signature_version="s3v4"),
-    )
-
-
-def _workspace_object_count(job_id: UUID) -> int:
-    client = _s3_client()
-    bucket = os.getenv("S3_BUCKET", os.getenv("S3_ORIGINALS_BUCKET", "media-originals"))
+    storage = S3Client(S3Config())  # type: ignore[call-arg]
     prefix = processing_workspace_prefix(job_id)
-    paginator = client.get_paginator("list_object_versions")
     count = 0
-    for page in paginator.paginate(Bucket=bucket, Prefix=prefix):
-        count += len(page.get("Versions", ()))
-        count += len(page.get("DeleteMarkers", ()))
+    async for _item in storage.list_object_versions(prefix=prefix):
+        count += 1
     return count
 
 
@@ -118,8 +102,8 @@ async def test_cleanup_after_error_no_unbounded_temp_growth(
     assert completed["status"] == "failed"
 
     job_id = UUID(str(job["id"]))
-
-    async def _count() -> int:
-        return _workspace_object_count(job_id)
-
-    await eventually(_count, lambda count: count == 0, timeout=60.0)
+    await eventually(
+        lambda: _workspace_object_count(job_id),
+        lambda count: count == 0,
+        timeout=60.0,
+    )

@@ -66,3 +66,15 @@ def test_speechkit_async_lifecycle(client: TestClient) -> None:
     )
     assert rec.status_code == 200
     assert "привет" in rec.text.encode().decode("unicode_escape") or "\\u043f" in rec.text
+
+    import json
+
+    from src.infra.yandex_cloud.speechkit.asynchronous.dtos import RecognitionEvent
+
+    line = rec.text.strip().splitlines()[0]
+    payload = json.loads(line)
+    event = RecognitionEvent.model_validate(payload.get("result", payload))
+    assert event.final is not None
+    assert event.audio_cursors is not None
+    assert event.audio_cursors.final_index == 0
+    assert event.final.alternatives[0].languages[0].probability == 1.0

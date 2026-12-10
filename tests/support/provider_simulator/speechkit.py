@@ -109,7 +109,7 @@ async def get_recognition(
                             {"text": "привет", "startTimeMs": "0", "endTimeMs": str(end_ms // 2)},
                             {"text": "мир", "startTimeMs": str(end_ms // 2), "endTimeMs": str(end_ms)},
                         ],
-                        "languages": [{"languageCode": op.language}],
+                        "languages": [{"languageCode": op.language, "probability": 1.0}],
                     }
                 ],
                 "channelTag": "0",
