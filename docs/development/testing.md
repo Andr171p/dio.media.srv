@@ -14,9 +14,37 @@
 | Integration Temporal | Workflow управляет activities, retries и отменой | Прод-сеть и GitOps-обновление workers |
 | E2E | Все части системы работают вместе | Нагрузка и стоимость |
 | Load | Стабильность под нагрузкой | Корректность одиночного инварианта |
+| Live smoke | Совместимость с реальным API провайдера | Нагрузка и качество ASR |
 | Benchmarks | Скорость, качество, стоимость решения | Контракт API |
 
 Не копировать один и тот же сценарий между уровнями: каждый уровень закрывает свою гарантию.
+
+## Платные AI API: четыре независимых набора
+
+| Набор | Провайдер | Назначение | Платные запросы |
+|---|---|---|---|
+| E2E | Controlled fake provider (HTTP simulator) | Корректность всего pipeline | Нет |
+| Load | Simulated provider | Производительность Media | Нет |
+| Live smoke | AI Tunnel / SpeechKit | Совместимость с реальным API | Минимально |
+| Benchmarks | Реальные модели | Скорость, качество, стоимость | Да |
+
+Так CI не зависит от баланса аккаунта, доступности модели, изменения цен и недетерминированности ASR. Реальные провайдеры проверяются отдельно от обязательного CI.
+
+Подробности симулятора: [provider-simulator.md](provider-simulator.md).
+
+README уровней:
+
+- [tests/e2e/README.md](../../tests/e2e/README.md)
+- [tests/load/README.md](../../tests/load/README.md)
+- [tests/live/README.md](../../tests/live/README.md)
+- [tests/benchmarks/README.md](../../tests/benchmarks/README.md)
+
+### Правила для провайдеров
+
+- В E2E/Load **не** подменять recognizers в application-коде. Поднимается HTTP-симулятор; Media ходит настоящими SDK/клиентами.
+- Endpoints задаются конфигурацией (`AITUNNEL_BASE_URL`, `SPEECHKIT_STT_URL`, `SPEECHKIT_OPERATIONS_URL`).
+- **Запрещено** `if settings.testing` внутри production application-команд.
+- Реальные credentials в managed e2e/load не передавать.
 
 ## Структура каталогов
 
@@ -24,16 +52,21 @@
 tests/
 ├── conftest.py
 ├── support/
-│   ├── factories/      # построение доменных объектов
-│   ├── fakes/          # stateful doubles портов
-│   └── assertions/     # переиспользуемые проверки гарантий
-├── fixtures/           # pytest plugins (Postgres, S3, auth, app)
-├── resources/          # статические данные (audio, provider JSON, Temporal histories)
+│   ├── factories/
+│   ├── fakes/
+│   ├── clients/            # HTTP media_client, eventually
+│   ├── provider_simulator/ # Service virtualization AI Tunnel / SpeechKit
+│   └── assertions/
+├── fixtures/
+├── resources/
 ├── unit/
 ├── integration/
 ├── e2e/
+│   ├── assets/
+│   └── processing/
 ├── load/
-└── benchmarks/
+├── benchmarks/
+└── live/
 ```
 
 Правила:
@@ -43,45 +76,41 @@ tests/
 - `conftest.py` — на ближайшей общей директории, без скрытых глобальных зависимостей;
 - не создавать `utils/`-склад; имя модуля объясняет назначение;
 - не импортировать test-модули друг из друга;
-- тесты группировать по **поведению**, чтобы они переживали рефакторинг реализации.
+- тесты группировать по **поведению**, чтобы они переживали рефакторинг реализации;
+- E2E не делить по domain/application/infra — тестируется сервис целиком.
 
 ## Code style
 
 - В начале модуля — короткий docstring: какие гарантии проверяются и чем чреват их провал.
-- У тест-кейсов — лаконичные docstring по необходимости.
 - Type hints обязательны.
-- Предпочитать stdlib; избегать magic numbers — константы с понятными именами.
 - HTTP-статусы: `fastapi.status` в FastAPI-тестах, иначе `http.HTTPStatus`.
 - Именование: `test_<behavior>_when_<condition>` или `test_<expected_outcome>`.
-- Arrange / Act / Assert разделять пустыми строками; комментарии `# Arrange` не обязательны.
+- Arrange / Act / Assert разделять пустыми строками.
 - Один сценарий на тест; несколько assert допустимы, если описывают один исход.
+- Ожидание состояния: `eventually(...)` с timeout, **не** `asyncio.sleep(N)` + assert.
 
 Плохо: проверять `repository.update.assert_called_once()` как единственную гарантию.  
 Хорошо: прочитать сохранённое состояние и убедиться в статусе, result, events, отсутствии side effects.
 
-Исключение: счётчик платных запросов (`recognizer.requests_count == 1`) — это бизнес-гарантия, не деталь реализации.
+Исключение: счётчик платных запросов (`submission_count == 1`) — бизнес-гарантия.
 
 ## Factories, fakes, mocks
 
 | Double | Когда |
 |---|---|
-| Factory | Собрать валидный объект с явными overrides; без универсального `make_entity(**kwargs)` |
-| Fake repository / storage / outbox | Unit application; возвращать **независимые snapshots**, не один mutable объект |
-| Stub HTTP server | Integration HTTP-adapter с настоящим SDK |
-| Spy recognizer | Контроль числа платных вызовов |
-| Mock | Узкие взаимодействия; не мокать методы domain aggregate |
-| Настоящий PostgreSQL / FFmpeg / Temporal test env | Integration-гарантии инфраструктуры |
-
-Fake не должен воспроизводить весь PostgreSQL. Если fake раздувается — сценарий пора переносить в integration.
+| Factory | Собрать валидный объект с явными overrides |
+| Fake repository / storage / outbox | Unit application; независимые snapshots |
+| HTTP Provider Simulator | E2E / Load; настоящие SDK против контракта |
+| Spy recognizer | Unit: контроль числа платных вызовов |
+| Mock | Узкие взаимодействия; не мокать domain aggregate |
+| PostgreSQL / FFmpeg / Temporal | Integration-гарантии инфраструктуры |
 
 ## Integration
 
 - PostgreSQL той же major-версии, что stage; не SQLite.
-- Для concurrency / outbox / реальных commit: независимые SQLAlchemy sessions, настоящий commit, проверка из **новой** session.
-- Rollback-транзакция вокруг теста подходит не для всех сценариев — она скрывает commit-баги.
-- Конкурентность: `asyncio.Barrier` / `Event`, row locks; **не** `asyncio.sleep` в надежде на порядок.
-- Failpoints: wrapper вокруг порта («операция прошла → один раз потеряли ack»), без failpoints в production-коде.
-- Проверять и ошибку операции, и «успех без подтверждения вызывающей стороне».
+- Для concurrency / outbox: независимые sessions, настоящий commit.
+- Конкурентность: `asyncio.Barrier` / `Event`, row locks; не `asyncio.sleep` ради порядка.
+- Failpoints: wrapper вокруг порта, без failpoints в production-коде.
 
 ## Pytest и запуск
 
@@ -94,6 +123,12 @@ uv run pytest tests/unit
 # Integration без платных внешних вызовов
 uv run pytest tests/integration -m "not live_provider"
 
+# E2E (нужен docker compose: postgres, temporal, s3)
+uv run pytest tests/e2e -m e2e
+
+# Live smoke (реальные ключи, вне default CI)
+MEDIA_LIVE=1 uv run pytest tests/live -m live_provider
+
 # Coverage
 uv run pytest tests/unit tests/integration \
   -m "not live_provider" \
@@ -102,8 +137,10 @@ uv run pytest tests/unit tests/integration \
   --cov-report=term-missing
 ```
 
-Используется `--import-mode=importlib` (одноимённые `test_*.py` в разных пакетах).  
-`asyncio_mode` пока `auto`; переход на `strict` — отдельный follow-up после аудита существующих async-тестов.
+Default CI: `unit` + `integration -m "not live_provider"`.  
+E2E / load / live / benchmarks — отдельные прогоны.
+
+Используется `--import-mode=importlib`.
 
 ## Регрессии
 
@@ -120,12 +157,13 @@ uv run pytest tests/unit tests/integration \
 - Не полагаться на flaky retries вместо устранения недетерминизма.
 - Не фиксировать SHA256 fingerprint во всех тестах — свойства равенства/различия + 1–2 golden vectors.
 - Не обещать unit-тестами качество ASR на независимых чанках — это benchmarks.
+- Не повторять все unit/integration сценарии через HTTP E2E.
 
 ## Closed gaps (Processing Foundations)
 
 | Gap | Решение |
 |---|---|
 | `_ensure_asset_ready` | Workflow: resolve scan target → scan → apply report |
-| `GENERATED` без `generated_by_job_id` | Domain `__post_init__` provenance invariant |
-| Concurrent create `IntegrityError` | `create_processing_job` rollback + `find_reusable` |
+| `GENERATED` без `generated_by_job_id` | Domain logic `create_asset` provenance |
+| Concurrent create unique violation | `UniqueConstraintViolationError` → reuse |
 | Relay без processing events | `ProcessingJobCreated` / `CancellationRequested` → Temporal dispatch |

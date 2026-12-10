@@ -3,3 +3,4 @@
 - [Обзор архитектуры](architecture/overview.md)
 - [Локальное окружение](development/environment.md) — compose-стек и запуск API / workers
 - [Стандарты тестирования](development/testing.md) — уровни, структура, style, запуск
+- [Provider Simulator](development/provider-simulator.md) — virtualization AI Tunnel / SpeechKit для e2e и load

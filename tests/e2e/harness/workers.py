@@ -1,6 +1,6 @@
-"""Temporal workers for managed E2E with an in-process content-aware fake scanner.
+"""Temporal media workers for managed E2E (core + storage + security).
 
-Real ClamAV is optional for local E2E; EICAR-like payloads are rejected by the fake.
+Processing and transcription workers are separate processes started by ManagedStack.
 """
 
 from __future__ import annotations

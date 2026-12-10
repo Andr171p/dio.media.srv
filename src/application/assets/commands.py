@@ -89,6 +89,7 @@ def _build_generated_asset(
         asset_id=asset_id,
         scope=source.scope,
         origin=AssetOrigin.GENERATED,
+        created_by=source.created_by,
         generated_by_job_id=job.id,
     )
     asset.mark_uploaded(meta=meta, blob=blob)

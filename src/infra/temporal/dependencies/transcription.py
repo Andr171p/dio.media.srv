@@ -123,10 +123,14 @@ async def build_transcription_deps(*, limits: AudioPreparationLimits) -> Transcr
         stack.push_async_callback(aitunnel_speech_recognizer.close)
         stack.push_async_callback(speechkit_async_speech_recognizer.close)
 
-        # Silero VAD
-        from src.infra.vad.silero import get_silero_vad
+        from src.infra.vad.silero import SileroVoiceActivityDetector
 
-        return TranscriptionDeps(processing=processing, vad=get_silero_vad(), limits=limits, _exit_stack=stack)
+        return TranscriptionDeps(
+            processing=processing,
+            vad=SileroVoiceActivityDetector(),
+            limits=limits,
+            _exit_stack=stack,
+        )
 
     except BaseException:
         await stack.aclose()
