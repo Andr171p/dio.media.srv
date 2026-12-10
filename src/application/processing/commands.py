@@ -32,12 +32,11 @@ async def _artifacts_are_ready(job: ProcessingJob, *, asset_repository: AssetRep
     if not job.artifacts:
         return False
 
-    for artifact in job.artifacts:
-        asset = await asset_repository.read(artifact.id)
-        if asset is None or asset.status is not AssetStatus.READY:
-            return False
+    ids = tuple(artifact.id for artifact in job.artifacts)
+    assets = await asset_repository.get_by_ids(ids)
+    by_id = {asset.id: asset for asset in assets}
 
-    return True
+    return all((asset := by_id.get(ref.id)) is not None and asset.status is AssetStatus.READY for ref in job.artifacts)
 
 
 async def _reusable_job(
