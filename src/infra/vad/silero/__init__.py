@@ -28,6 +28,7 @@ class SileroVoiceActivityDetector:
     safe for overlapping ``run`` on one session from multiple threads.
     """
 
+    # noinspection PyMethodMayBeStatic
     async def detect(self, audio: Path) -> tuple[int, ...]:
         async with _detect_lock:
             return await asyncio.to_thread(get_silero_vad().detect_boundaries, audio)
