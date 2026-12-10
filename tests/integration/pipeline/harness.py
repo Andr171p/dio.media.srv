@@ -29,6 +29,7 @@ from src.infra.temporal.activities import security as security_activities
 from src.infra.temporal.config import TemporalConfig
 from src.infra.temporal.dependencies import media as media_deps
 from src.infra.temporal.dependencies.media import MediaDeps
+from src.infra.temporal.dependencies.session import make_session_factory
 from src.infra.temporal.handlers import (
     handle_asset_deletion_requested,
     handle_upload_completion_requested,
@@ -131,31 +132,39 @@ async def media_execution_plane(
     def _get_deps() -> MediaDeps:
         return worker_deps
 
+    test_session_factory = make_session_factory(_get_deps)
+
     patches: list[tuple[Any, str, Any]] = [
         (media_deps, "storage", s3_client),
         (media_deps, "multipart_storage", s3_client),
         (media_deps, "scanner", scanner),
         (media_deps, "deletion_config", deletion_config),
         (media_deps, "get_media_deps", _get_deps),
+        (media_deps, "session_factory", test_session_factory),
         (ingestion_activities, "storage", s3_client),
         (ingestion_activities, "multipart_storage", s3_client),
         (ingestion_activities, "get_media_deps", _get_deps),
+        (ingestion_activities, "session_factory", test_session_factory),
         (security_activities, "storage", s3_client),
         (security_activities, "scanner", scanner),
         (security_activities, "get_media_deps", _get_deps),
+        (security_activities, "session_factory", test_session_factory),
         (deletion_activities, "storage", s3_client),
         (deletion_activities, "multipart_storage", s3_client),
         (deletion_activities, "deletion_config", deletion_config),
         (deletion_activities, "get_media_deps", _get_deps),
+        (deletion_activities, "session_factory", test_session_factory),
     ]
     from src.infra.temporal.activities import maintenance as maintenance_activities
 
     patches.append((maintenance_activities, "get_media_deps", _get_deps))
+    patches.append((maintenance_activities, "session_factory", test_session_factory))
 
     originals = [(target, name, getattr(target, name)) for target, name, _ in patches]
     for target, name, value in patches:
         setattr(target, name, value)
 
+    runtime_token = media_deps.runtime.set(worker_deps)
     workers = create_media_workers(client, config=TemporalConfig())
     try:
         async with AsyncExitStack() as stack:
@@ -163,6 +172,7 @@ async def media_execution_plane(
                 await stack.enter_async_context(worker)
             yield client
     finally:
+        media_deps.runtime.reset(runtime_token)
         for target, name, value in originals:
             setattr(target, name, value)
         await worker_deps.close()

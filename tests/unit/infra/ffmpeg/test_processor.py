@@ -141,10 +141,10 @@ async def test_probe_invokes_ffprobe(
     info = await processor.probe(source)
 
     assert info.duration_ms == 500
-    args = run.await_args.args
-    assert args[0] == "ffprobe"
-    assert "-select_streams" in args
-    assert str(source) in args
+    cmd = run.await_args.args[0]
+    assert cmd[0] == "ffprobe"
+    assert "-select_streams" in cmd
+    assert str(source) in cmd
 
 
 async def test_normalize_writes_via_temp_file(

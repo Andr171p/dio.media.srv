@@ -93,7 +93,7 @@ class FFmpegAudioProcessor:
         if not await anyio.Path(source).is_file():
             raise FileNotFoundError(f"Audio source not found: {source}")
 
-        stdout, _ = await run_process(*self._ffprobe_cmd(source), timeout=self._config.command_timeout)
+        stdout, _ = await run_process(self._ffprobe_cmd(source), timeout=self._config.command_timeout)
         return _parse_probe(stdout)
 
     async def normalize(
