@@ -1,7 +1,9 @@
+from typing import Protocol
+
 from collections.abc import Mapping
 from uuid import UUID, uuid4
 
-from ddf.application.storage import ObjectStorage
+from ddf.application.storage import ObjectStorage, VersionedStorage
 
 from src.application.audio import (
     AudioNormalizationOptions,
@@ -22,9 +24,54 @@ from .recognizer import AnySpeechRecognizer
 from .routing import TranscriptionRoute, build_recognition_spec, resolve_transcription_route
 
 
-def _storage_prefix_for(job_id: UUID) -> str:
-    """Используется UUID V4 для защиты от перезаписи между перезапусками."""
-    return f"processing/{job_id}/audio/{uuid4()}/"
+class PrepareAudioStorage(ObjectStorage, VersionedStorage, Protocol):
+    """Хранилище с upload и листингом версий: изоляция по ``run_id`` и GC соседних prefix."""
+
+
+def _audio_root_for(job_id: UUID) -> str:
+    return f"processing/{job_id}/audio/"
+
+
+def _storage_prefix_for(job_id: UUID, run_id: UUID) -> str:
+    """Prefix одного вызова prepare: изолирует zombie-writer'ов; соседи чистятся после успеха."""
+    return f"{_audio_root_for(job_id)}{run_id}/"
+
+
+async def _delete_other_audio_run_prefixes(
+    storage: VersionedStorage,
+    job_id: UUID,
+    *,
+    keep: UUID,
+    batch_size: int = 100,
+    max_rounds: int = 50,
+) -> None:
+    """Удаляет все версии под ``processing/{job_id}/audio/``, кроме текущего ``keep`` run."""
+
+    if batch_size <= 0 or max_rounds <= 0:
+        raise ValueError("Cleanup limits must be positive.")
+
+    root = _audio_root_for(job_id)
+    keep_prefix = f"{root}{keep}/"
+
+    for _ in range(max_rounds):
+        stale: list[tuple[str, str]] = []
+
+        async for obj in storage.list_object_versions(prefix=root):
+            if obj.key.startswith(keep_prefix):
+                continue
+
+            stale.append((obj.key, obj.version_id))
+
+            if len(stale) >= batch_size:
+                break
+
+        if not stale:
+            return
+
+        for key, version_id in stale:
+            await storage.delete(storage_key=key, version_id=version_id)
+
+    raise RuntimeError(f"Audio prepare prefix cleanup did not converge for job {job_id}.")
 
 
 def prepare_transcription(
@@ -50,7 +97,7 @@ async def prepare_recognition_targets(
     source_key: str,
     processor: AudioProcessor,
     vad: VoiceActivityDetector,
-    storage: ObjectStorage,
+    storage: PrepareAudioStorage,
     limits: AudioPreparationLimits,
     source_version_id: str | None = None,
 ) -> PreparedRecognition:
@@ -60,11 +107,12 @@ async def prepare_recognition_targets(
         raise ProcessingNotRunningError(job.id)
 
     route = TranscriptionRoute.model_validate(job.execution)
+    run_id = uuid4()
 
     prepared = await prepare_audio(
         audio=AudioPreparationSource(
             source_key=source_key,
-            storage_prefix=_storage_prefix_for(job.id),
+            storage_prefix=_storage_prefix_for(job.id, run_id),
             source_version_id=source_version_id,
         ),
         storage=storage,
@@ -74,6 +122,9 @@ async def prepare_recognition_targets(
         chunking=route.chunking,
         limits=limits,
     )
+
+    # Изоляция — путь с run_id; после успеха убираем соседние run'ы (ретраи / zombie-writer'ы).
+    await _delete_other_audio_run_prefixes(storage, job.id, keep=run_id)
 
     return PreparedRecognition(
         mode=route.mode,
