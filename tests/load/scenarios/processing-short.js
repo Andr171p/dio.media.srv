@@ -17,10 +17,12 @@ import {
   putPresigned,
 } from "../lib/media.js";
 
-const FILE_SIZE_BYTES = Number(__ENV.FILE_SIZE_BYTES || 3200);
 const JOB_TIMEOUT_MS = Number(__ENV.JOB_TIMEOUT_MS || 120000);
 const rate = Math.max(1, RATE);
 const timeToSucceeded = new Trend("processing_time_to_succeeded_ms", true);
+// Real silent PCM WAV — invalid "xxx" payloads fail FFmpeg preparation under load.
+const wavBytes = open("../../resources/audio/load-short.wav", "b");
+const FILE_SIZE_BYTES = wavBytes.byteLength;
 
 export const options = {
   scenarios: {
@@ -39,8 +41,6 @@ export const options = {
   },
 };
 
-const payload = "x".repeat(FILE_SIZE_BYTES);
-
 export default function () {
   const uploadId = uuidv4();
   const nonce = uuidv4();
@@ -53,7 +53,7 @@ export default function () {
     return;
   }
   const grant = prepare.json().grant;
-  putPresigned(grant.url, payload, grant.headers["Content-Type"]);
+  putPresigned(grant.url, wavBytes, grant.headers["Content-Type"]);
   const complete = completeUpload(uploadId, []);
   if (complete.status !== 200) {
     return;
@@ -77,11 +77,9 @@ export default function () {
   const started = Date.now();
   const created = createProcessingJob(assetId, {
     operation: "transcribe",
-    params: { profile: "fast", language: "ru", wordTimestamps: false },
-    // unique fingerprint: embed nonce via language fallback — use wordTimestamps flip + unused field not allowed
-    // Use unique language code variant through diarization false and schema only — add unique via filename already on asset
+    schemaVersion: 1,
+    params: { profile: "fast", language: "ru" },
   });
-  // Force uniqueness: different asset each iteration (new upload) already unique fingerprint.
   check(created, { "create job accepted": (r) => r.status === 202 || r.status === 200 });
   if (!(created.status === 202 || created.status === 200)) {
     return;

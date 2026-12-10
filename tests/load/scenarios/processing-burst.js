@@ -15,6 +15,7 @@ import {
 
 const ITERATIONS = Number(__ENV.ITERATIONS || 100);
 const VUS = Number(__ENV.VUS || 20);
+const wavBytes = open("../../resources/audio/load-short.wav", "b");
 
 export const options = {
   scenarios: {
@@ -32,14 +33,13 @@ export const options = {
 
 export default function () {
   const uploadId = uuidv4();
-  const payload = "x".repeat(2048);
   const prepare = prepareUpload(uploadId, {
     filename: `burst-${uploadId}.wav`,
-    sizeBytes: 2048,
+    sizeBytes: wavBytes.byteLength,
     contentType: "audio/wav",
   });
   if (prepare.status !== 201) return;
-  putPresigned(prepare.json().grant.url, payload, prepare.json().grant.headers["Content-Type"]);
+  putPresigned(prepare.json().grant.url, wavBytes, prepare.json().grant.headers["Content-Type"]);
   const complete = completeUpload(uploadId, []);
   if (complete.status !== 200) return;
   const assetId = complete.json().assetId;
