@@ -1,3 +1,7 @@
+"""Guarantees upload session open, abort, expire, and complete transitions."""
+
+from __future__ import annotations
+
 from datetime import timedelta
 
 import pytest
@@ -5,7 +9,7 @@ from ddf.domain.exceptions import InvalidStateError
 
 from src.domain.uploads.exceptions import UploadExpiredError
 from src.domain.uploads.types import UploadStatus
-from tests.factories.uploads import (
+from tests.support.factories.uploads import (
     build_expired_initializing_session,
     build_multipart_upload_session,
     build_open_multipart_session,

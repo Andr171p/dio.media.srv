@@ -1,3 +1,7 @@
+"""Guarantees Asset security verdict and publication immutability rules."""
+
+from __future__ import annotations
+
 from datetime import UTC, datetime
 
 import pytest
@@ -6,14 +10,14 @@ from ddf.domain.exceptions import InvalidStateError
 from src.domain.assets.events import AssetDeleted, AssetReady, AssetRejected
 from src.domain.assets.security import SecurityVerdict
 from src.domain.assets.types import AssetFailureReason, AssetStatus
-from tests.factories.assets import (
+from tests.support.factories.assets import (
     build_asset,
     build_blob_ref,
     build_file_meta,
     build_quarantined_asset,
     build_ready_asset,
 )
-from tests.factories.security import build_security_report
+from tests.support.factories.security import build_security_report
 
 
 def test_mark_ready_with_clean_report():

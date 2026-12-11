@@ -11,6 +11,12 @@ include:
     env_file: .env
   - path: docker/clamav.docker-compose.yml
     env_file: .env
+  - path: docker/otel-collector.docker-compose.yml
+    env_file: .env
+  - path: docker/prometheus.docker-compose.yml
+    env_file: .env
+  - path: docker/grafana.docker-compose.yml
+    env_file: .env
 
 networks:
   default:

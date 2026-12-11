@@ -62,6 +62,35 @@ export function getAsset(assetId) {
   });
 }
 
+export function createProcessingJob(assetId, body) {
+  return http.post(
+    `${BASE_URL}/api/user/v1/assets/${assetId}/processing-jobs`,
+    JSON.stringify(body),
+    {
+      headers: authHeaders(),
+      tags: { name: "create_processing_job" },
+    },
+  );
+}
+
+export function getProcessingJob(assetId, jobId) {
+  return http.get(`${BASE_URL}/api/user/v1/assets/${assetId}/processing-jobs/${jobId}`, {
+    headers: authHeaders(),
+    tags: { name: "get_processing_job" },
+  });
+}
+
+export function cancelProcessingJob(assetId, jobId) {
+  return http.post(
+    `${BASE_URL}/api/user/v1/assets/${assetId}/processing-jobs/${jobId}/cancel`,
+    null,
+    {
+      headers: authHeaders(),
+      tags: { name: "cancel_processing_job" },
+    },
+  );
+}
+
 export function putPresigned(url, body, contentType) {
   const headers = {};
   if (contentType) {

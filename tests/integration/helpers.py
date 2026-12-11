@@ -19,6 +19,10 @@ def assets_url(asset_id: UUID) -> str:
     return f"{API_PREFIX}/assets/{asset_id}"
 
 
+def processing_jobs_url(asset_id: UUID) -> str:
+    return f"{API_PREFIX}/assets/{asset_id}/processing-jobs"
+
+
 async def put_to_presigned(
     url: str,
     content: bytes,

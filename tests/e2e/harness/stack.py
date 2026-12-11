@@ -11,7 +11,14 @@ from pathlib import Path
 
 import httpx
 
-from tests.e2e.harness.env import ROOT, apply_e2e_env
+from tests.e2e.harness.env import (
+    ROOT,
+    SIMULATOR_BASE_URL,
+    SIMULATOR_HOST,
+    SIMULATOR_PORT,
+    ProviderMode,
+    apply_e2e_env,
+)
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = int(os.getenv("MEDIA_E2E_PORT", "18080"))
@@ -50,21 +57,20 @@ def infra_available() -> bool:
     )
 
 
-def _run_alembic() -> None:
+def _run_alembic(*, providers: ProviderMode = "simulator") -> None:
     from alembic import command
     from alembic.config import Config
     from ddf.infra.database.sqlalchemy import PostgresConfig
 
-    apply_e2e_env()
+    apply_e2e_env(providers=providers)
     pg = PostgresConfig()
     config = Config(str(ROOT / "alembic.ini"))
     config.set_main_option("sqlalchemy.url", pg.uri.replace("+asyncpg", ""))
     command.upgrade(config, "head")
 
 
-def _ensure_bucket_versioning() -> None:
-    """Best-effort: originals bucket must be versioned for immutable ingestion."""
-    apply_e2e_env()
+def _ensure_bucket_versioning(*, providers: ProviderMode = "simulator") -> None:
+    apply_e2e_env(providers=providers)
     try:
         import boto3
         from botocore.client import Config
@@ -81,7 +87,6 @@ def _ensure_bucket_versioning() -> None:
         region_name=os.getenv("S3_REGION", "us-east-1"),
         config=Config(signature_version="s3v4"),
     )
-    # Bucket may already be versioned or mc may own lifecycle; ingestion will fail loudly if not.
     with suppress(Exception):
         client.put_bucket_versioning(
             Bucket=bucket,
@@ -96,7 +101,10 @@ class ManagedStack:
     namespace: str = "e2e"
     host: str = DEFAULT_HOST
     port: int = DEFAULT_PORT
+    simulator_url: str = SIMULATOR_BASE_URL
+    providers: ProviderMode = "simulator"
     _processes: list[subprocess.Popen[bytes]] = field(default_factory=list)
+    _process_names: list[str] = field(default_factory=list)
     _log_files: list = field(default_factory=list)
 
     @property
@@ -107,32 +115,74 @@ class ManagedStack:
             "Content-Type": "application/json",
         }
 
-    def _spawn(self, args: list[str], log_name: str) -> subprocess.Popen[bytes]:
-        LOG_DIR.mkdir(parents=True, exist_ok=True)
-        log_path = LOG_DIR / log_name
-        log_file = log_path.open("wb")
+    def _child_env(self, *, otel_service: str | None = None) -> dict[str, str]:
+        apply_e2e_env(providers=self.providers)
         env = os.environ.copy()
+        env["PYTHONUNBUFFERED"] = "1"
+        env["MEDIA_PROVIDER_MODE"] = self.providers
         env.setdefault("S3_BUCKET", env.get("S3_ORIGINALS_BUCKET", "media-originals"))
         env.setdefault("SRV_IAM_BASE_URL", "http://127.0.0.1:9")
         env.setdefault("UPLOAD_MULTIPART_THRESHOLD_BYTES", str(5 * 1024 * 1024))
         env.setdefault("UPLOAD_MULTIPART_PART_SIZE_BYTES", str(5 * 1024 * 1024))
+        if os.getenv("OBSERVABILITY_ENABLED", "").lower() in {"1", "true", "yes"}:
+            env["OBSERVABILITY_ENABLED"] = "true"
+            env.setdefault("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:4318")
+            if otel_service:
+                env["OTEL_SERVICE_NAME"] = otel_service
+        return env
+
+    def _spawn(
+        self,
+        args: list[str],
+        log_name: str,
+        *,
+        otel_service: str | None = None,
+    ) -> subprocess.Popen[bytes]:
+        LOG_DIR.mkdir(parents=True, exist_ok=True)
+        log_path = LOG_DIR / log_name
+        log_file = log_path.open("wb")
         process = subprocess.Popen(
             args,
             cwd=str(ROOT),
-            env=env,
+            env=self._child_env(otel_service=otel_service),
             stdout=log_file,
             stderr=subprocess.STDOUT,
         )
         self._processes.append(process)
+        self._process_names.append(log_name)
         self._log_files.append(log_file)
         return process
 
+    def processes_named(self, substring: str) -> list[tuple[str, subprocess.Popen[bytes]]]:
+        return [
+            (name, process)
+            for name, process in zip(self._process_names, self._processes, strict=True)
+            if substring in name and process.poll() is None and process.pid
+        ]
+
     def start(self) -> None:
-        apply_e2e_env()
-        _run_alembic()
-        _ensure_bucket_versioning()
-        # Re-apply after alembic/other imports so child env inherits compose credentials.
-        apply_e2e_env()
+        apply_e2e_env(providers=self.providers)
+        _run_alembic(providers=self.providers)
+        _ensure_bucket_versioning(providers=self.providers)
+        apply_e2e_env(providers=self.providers)
+
+        if self.providers == "simulator":
+            self._spawn(
+                [
+                    sys.executable,
+                    "-m",
+                    "uvicorn",
+                    "tests.support.provider_simulator.app:app",
+                    "--host",
+                    SIMULATOR_HOST,
+                    "--port",
+                    str(SIMULATOR_PORT),
+                    "--log-level",
+                    "warning",
+                ],
+                "simulator.log",
+            )
+            self._wait_url(f"{self.simulator_url}/health", label="simulator")
 
         self._spawn(
             [
@@ -148,14 +198,43 @@ class ManagedStack:
                 "info",
             ],
             "api.log",
+            otel_service="media-api",
         )
-        self._spawn([sys.executable, "-m", "tests.e2e.harness.workers"], "workers.log")
-        self._spawn([sys.executable, "-m", "tests.e2e.harness.relay"], "relay.log")
-        self._wait_api()
+        self._spawn(
+            [sys.executable, "-m", "tests.e2e.harness.workers"],
+            "workers-media.log",
+            otel_service="media-workers-media",
+        )
+        self._spawn(
+            [sys.executable, "-m", "src.bootstrap.workers", "processing"],
+            "workers-processing.log",
+            otel_service="media-workers-processing",
+        )
+        transcription_replicas = max(1, int(os.getenv("MEDIA_E2E_TRANSCRIPTION_REPLICAS", "1")))
+        for index in range(transcription_replicas):
+            suffix = "" if index == 0 else f"-{index + 1}"
+            self._spawn(
+                [sys.executable, "-m", "src.bootstrap.workers", "transcription"],
+                f"workers-transcription{suffix}.log",
+                otel_service=f"media-workers-transcription{suffix}",
+            )
+        self._spawn(
+            [sys.executable, "-m", "tests.e2e.harness.relay"],
+            "relay.log",
+            otel_service="media-outbox-relay",
+        )
+        self._wait_url(f"{self.base_url}/openapi.json", label="api")
+        # Fail fast if a worker died during boot (e.g. missing optional deps).
+        time.sleep(1.5)
+        for process in self._processes:
+            if process.poll() is not None:
+                raise RuntimeError(
+                    f"Managed E2E process exited early (pid={process.pid}, code={process.returncode}). "
+                    f"See logs in {LOG_DIR}"
+                )
 
-    def _wait_api(self, *, timeout: float = 60.0) -> None:
+    def _wait_url(self, url: str, *, label: str, timeout: float = 60.0) -> None:
         deadline = time.monotonic() + timeout
-        url = f"{self.base_url}/openapi.json"
         last_error: Exception | None = None
         while time.monotonic() < deadline:
             for process in self._processes:
@@ -171,7 +250,7 @@ class ManagedStack:
             except Exception as exc:
                 last_error = exc
             time.sleep(0.25)
-        raise RuntimeError(f"API did not become ready at {url}: {last_error}")
+        raise RuntimeError(f"{label} did not become ready at {url}: {last_error}")
 
     def stop(self) -> None:
         for process in self._processes:
@@ -186,4 +265,5 @@ class ManagedStack:
             with suppress(Exception):
                 log_file.close()
         self._processes.clear()
+        self._process_names.clear()
         self._log_files.clear()

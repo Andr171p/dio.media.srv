@@ -1,3 +1,7 @@
+"""Guarantees multipart upload part matching against completion intent."""
+
+from __future__ import annotations
+
 from datetime import datetime
 
 import pytest
@@ -11,7 +15,7 @@ from src.application.ingestion.exceptions import (
 )
 from src.application.ingestion.validation import validate_upload_parts
 from src.domain.uploads.types import UploadStatus
-from tests.factories.uploads import (
+from tests.support.factories.uploads import (
     build_open_multipart_session,
     build_upload_spec,
     fixed_now,

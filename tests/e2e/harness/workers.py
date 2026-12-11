@@ -1,6 +1,6 @@
-"""Temporal workers for managed E2E with an in-process content-aware fake scanner.
+"""Temporal media workers for managed E2E (core + storage + security).
 
-Real ClamAV is optional for local E2E; EICAR-like payloads are rejected by the fake.
+Processing and transcription workers are separate processes started by ManagedStack.
 """
 
 from __future__ import annotations
@@ -16,11 +16,13 @@ apply_e2e_env()
 ensure_libmagic()
 
 from src.application.security.scanner import ScanResult  # noqa: E402
-from src.bootstrap.workers import run_workers  # noqa: E402
+from src.bootstrap.workers import run_media_workers  # noqa: E402
 from src.domain.assets.security import SecurityVerdict  # noqa: E402
-from src.infra.temporal import dependencies as deps_mod  # noqa: E402
 from src.infra.temporal.activities import security as security_activities  # noqa: E402
-from tests.factories.security import DEFAULT_SCANNER, DEFAULT_SCANNER_VERSION  # noqa: E402
+from src.infra.temporal.client import connect  # noqa: E402
+from src.infra.temporal.config import TemporalConfig  # noqa: E402
+from src.infra.temporal.dependencies import media as media_deps  # noqa: E402
+from tests.support.factories.security import DEFAULT_SCANNER, DEFAULT_SCANNER_VERSION  # noqa: E402
 
 EICAR_MARKER = b"EICAR-STANDARD-ANTIVIRUS-TEST-FILE"
 
@@ -43,11 +45,17 @@ class E2EMalwareScanner:
         )
 
 
-def main() -> None:
+async def _run() -> None:
     scanner = E2EMalwareScanner()
-    deps_mod.scanner = scanner
+    media_deps.scanner = scanner
     security_activities.scanner = scanner
-    asyncio.run(run_workers())
+
+    client = await connect(TemporalConfig())
+    await run_media_workers(client)
+
+
+def main() -> None:
+    asyncio.run(_run())
 
 
 if __name__ == "__main__":

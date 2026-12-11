@@ -1,0 +1,46 @@
+# Load
+
+Нагрузка на **Media**, не на квоты AI. Провайдер — HTTP simulator с latency modes.
+
+## Цель
+
+- Throughput create/read/list и processing jobs
+- Bottleneck: worker slots, FFmpeg, очередь Temporal
+- Поведение при burst, cancel storm, деградации провайдера
+
+## Запуск
+
+```bash
+# Control-plane smoke (API only)
+uv run python -m tests.load.harness.run_smoke --start-api
+
+# Ingestion time-to-ready (нужен ManagedStack)
+uv run python -m tests.load.harness.run_ingestion_smoke
+
+# Processing (нужен stack + simulator)
+k6 run tests/load/scenarios/processing-short.js
+```
+
+Профили: `tests/load/profiles/{smoke,baseline,soak,stress}.js`.
+
+## Latency modes симулятора
+
+| Mode | Назначение |
+|---|---|
+| instant | Предел своей инфраструктуры |
+| normal | Условный I/O-bound |
+| slow | Накопление очереди |
+| degraded | 429/503 |
+
+SpeechKit: отдельно submit latency и «время до ready» операции.
+
+## Метрики
+
+API RPS / latency / errors; jobs created/completed; e2e job duration; Temporal backlog (Temporal UI / Prometheus); worker RSS; duplicate provider calls (simulator counters).
+
+Локальный мониторинг: `docker compose up` с Prometheus + Grafana (см. `docker/observability`).
+
+## Важно
+
+- Уникальные asset/params на итерацию — иначе fingerprint reuse превратит load в чтение готовых jobs.
+- Не измеряем скорость реальных моделей (это `tests/benchmarks`).

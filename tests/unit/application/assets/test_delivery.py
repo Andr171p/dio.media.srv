@@ -7,8 +7,8 @@ from src.application.assets.access import ensure_scope_access
 from src.application.assets.config import DEFAULT_INLINE_CONTENT_TYPES, DownloadConfig
 from src.application.assets.queries import _resolve_content_disposition
 from src.application.auth import PermissionDeniedError
-from tests.factories.assets import build_asset_scope
-from tests.factories.auth import STUB_ORGANIZATION_ID, build_auth_user, build_service_auth
+from tests.support.factories.assets import build_asset_scope
+from tests.support.factories.auth import STUB_ORGANIZATION_ID, build_auth_user, build_service_auth
 
 
 @pytest.mark.parametrize("content_type", sorted(DEFAULT_INLINE_CONTENT_TYPES))

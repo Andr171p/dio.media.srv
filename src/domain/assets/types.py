@@ -1,6 +1,11 @@
 from enum import StrEnum
 
 
+class AssetOrigin(StrEnum):
+    UPLOADED = "uploaded"
+    GENERATED = "generated"
+
+
 class AssetStatus(StrEnum):
     PENDING = "pending"
     QUARANTINED = "quarantined"

@@ -5,7 +5,7 @@ from collections.abc import AsyncIterator
 import pytest
 from temporalio.testing import WorkflowEnvironment
 
-from tests.factories.security import FakeMalwareScanner
+from tests.support.fakes.security import FakeMalwareScanner
 
 pytestmark = [pytest.mark.integration, pytest.mark.resilience]
 

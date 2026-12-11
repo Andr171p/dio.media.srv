@@ -10,11 +10,29 @@ PERSISTENCE_RETRY = RetryPolicy(
 )
 
 
+# Business / validation failures must not burn storage retry budget (esp. prepare).
+_STORAGE_NON_RETRYABLE = [
+    "ValueError",
+    "ValidationError",
+    "ProcessingSourceUnavailableError",
+    "ProcessingNotRunningError",
+    "UnsupportedTranscriptionConfigurationError",
+    "TranscriptionProviderUnavailableError",
+    "InferenceRecoveryRequiredError",
+    "InferenceCallConflictError",
+    "RecognitionFailedError",
+    "GeneratedAssetConflictError",
+    "AudioDurationLimitError",
+    "AudioChunkLimitError",
+    "InvalidAudioDurationError",
+]
+
 STORAGE_RETRY = RetryPolicy(
     initial_interval=timedelta(seconds=1),
     backoff_coefficient=2.0,
     maximum_interval=timedelta(minutes=1),
     maximum_attempts=8,
+    non_retryable_error_types=list(_STORAGE_NON_RETRYABLE),
 )
 
 
@@ -23,4 +41,19 @@ SECURITY_RETRY = RetryPolicy(
     backoff_coefficient=2.0,
     maximum_interval=timedelta(minutes=2),
     maximum_attempts=6,
+)
+
+DEFAULT_RETRY_POLICY = RetryPolicy(
+    initial_interval=timedelta(seconds=2),
+    maximum_interval=timedelta(seconds=30),
+    backoff_coefficient=2.0,
+    maximum_attempts=3,
+    non_retryable_error_types=list(_STORAGE_NON_RETRYABLE),
+)
+
+
+LIFECYCLE_RETRY_POLICY = RetryPolicy(
+    initial_interval=timedelta(seconds=2),
+    maximum_interval=timedelta(seconds=30),
+    maximum_attempts=5,
 )

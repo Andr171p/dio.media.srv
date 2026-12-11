@@ -1,3 +1,7 @@
+"""Guarantees Asset upload, publication, and deletion lifecycle invariants."""
+
+from __future__ import annotations
+
 from datetime import UTC, datetime
 
 import pytest
@@ -5,14 +9,14 @@ from ddf.domain.exceptions import InvalidStateError
 
 from src.domain.assets.events import AssetDeleted, AssetDeletionRequested
 from src.domain.assets.types import AssetStatus
-from tests.factories.assets import (
+from tests.support.factories.assets import (
     build_asset,
     build_blob_ref,
     build_file_meta,
     build_quarantined_asset,
     build_ready_asset,
 )
-from tests.factories.security import build_security_report
+from tests.support.factories.security import build_security_report
 
 
 def test_mark_uploaded_pending_to_quarantined():

@@ -7,7 +7,7 @@ from src.application.uploads.consts import MAX_MULTIPART_PARTS, MIN_MULTIPART_PA
 from src.application.uploads.resolvers import resolve_grant_ttl, resolve_part_size, resolve_upload_mode
 from src.domain.uploads.exceptions import UploadExpiredError
 from src.domain.uploads.types import UploadMode
-from tests.factories.uploads import build_single_upload_session, fixed_now
+from tests.support.factories.uploads import build_single_upload_session, fixed_now
 
 
 @pytest.fixture

@@ -19,21 +19,22 @@ from temporalio.client import Client
 from temporalio.testing import WorkflowEnvironment
 
 from src.application.deletion.config import DeletionConfig
-from src.bootstrap.workers import create_workers
+from src.bootstrap.workers import create_media_workers
 from src.domain.assets.events import AssetDeletionRequested
 from src.domain.uploads.events import UploadCompletionRequested
 from src.infra.outbox import OUTBOX_CHANNEL
-from src.infra.temporal import dependencies as deps_mod
 from src.infra.temporal.activities import deletion as deletion_activities
 from src.infra.temporal.activities import ingestion as ingestion_activities
 from src.infra.temporal.activities import security as security_activities
 from src.infra.temporal.config import TemporalConfig
-from src.infra.temporal.dependencies import WorkerDeps
+from src.infra.temporal.dependencies import media as media_deps
+from src.infra.temporal.dependencies.media import MediaDeps
+from src.infra.temporal.dependencies.session import make_session_factory
 from src.infra.temporal.handlers import (
     handle_asset_deletion_requested,
     handle_upload_completion_requested,
 )
-from tests.factories.security import FakeMalwareScanner
+from tests.support.fakes.security import FakeMalwareScanner
 
 
 def _ensure_event_modules_imported() -> None:
@@ -125,45 +126,53 @@ async def media_execution_plane(
     """Runs real Temporal workers with test DB/S3/scanner against time-skipping env."""
     client = temporal_env.client
     exit_stack = AsyncExitStack()
-    worker_deps = WorkerDeps(sessionmaker=database, _exit_stack=exit_stack)
+    worker_deps = MediaDeps(sessionmaker=database, _exit_stack=exit_stack)
     deletion_config = DeletionConfig(cleanup_grace_period=deletion_grace)
 
-    def _get_deps() -> WorkerDeps:
+    def _get_deps() -> MediaDeps:
         return worker_deps
 
+    test_session_factory = make_session_factory(_get_deps)
+
     patches: list[tuple[Any, str, Any]] = [
-        (deps_mod, "storage", s3_client),
-        (deps_mod, "multipart_storage", s3_client),
-        (deps_mod, "scanner", scanner),
-        (deps_mod, "deletion_config", deletion_config),
-        (deps_mod, "get_worker_deps", _get_deps),
+        (media_deps, "storage", s3_client),
+        (media_deps, "multipart_storage", s3_client),
+        (media_deps, "scanner", scanner),
+        (media_deps, "deletion_config", deletion_config),
+        (media_deps, "get_media_deps", _get_deps),
+        (media_deps, "session_factory", test_session_factory),
         (ingestion_activities, "storage", s3_client),
         (ingestion_activities, "multipart_storage", s3_client),
-        (ingestion_activities, "get_worker_deps", _get_deps),
+        (ingestion_activities, "get_media_deps", _get_deps),
+        (ingestion_activities, "session_factory", test_session_factory),
         (security_activities, "storage", s3_client),
         (security_activities, "scanner", scanner),
-        (security_activities, "get_worker_deps", _get_deps),
+        (security_activities, "get_media_deps", _get_deps),
+        (security_activities, "session_factory", test_session_factory),
         (deletion_activities, "storage", s3_client),
         (deletion_activities, "multipart_storage", s3_client),
         (deletion_activities, "deletion_config", deletion_config),
-        (deletion_activities, "get_worker_deps", _get_deps),
+        (deletion_activities, "get_media_deps", _get_deps),
+        (deletion_activities, "session_factory", test_session_factory),
     ]
-    # maintenance.expire_uploads also uses get_worker_deps
     from src.infra.temporal.activities import maintenance as maintenance_activities
 
-    patches.append((maintenance_activities, "get_worker_deps", _get_deps))
+    patches.append((maintenance_activities, "get_media_deps", _get_deps))
+    patches.append((maintenance_activities, "session_factory", test_session_factory))
 
     originals = [(target, name, getattr(target, name)) for target, name, _ in patches]
     for target, name, value in patches:
         setattr(target, name, value)
 
-    workers = create_workers(client, config=TemporalConfig())
+    runtime_token = media_deps.runtime.set(worker_deps)
+    workers = create_media_workers(client, config=TemporalConfig())
     try:
         async with AsyncExitStack() as stack:
             for worker in workers:
                 await stack.enter_async_context(worker)
             yield client
     finally:
+        media_deps.runtime.reset(runtime_token)
         for target, name, value in originals:
             setattr(target, name, value)
         await worker_deps.close()

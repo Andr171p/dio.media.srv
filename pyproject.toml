@@ -5,6 +5,7 @@ description = "Add your description here"
 requires-python = ">=3.14"
 dependencies = [
     "alembic>=1.20.1",
+    "openai>=3.65.0",
     "py-ddd-framework[observability,s3,sqlalchemy]",
     "python-magic>=0.4.27",
     "temporalio>=1.37.0",
@@ -112,6 +113,7 @@ max-branches = 30
     "F401",
     "PLR2004",
     "PLR6301",
+    "C901",  # fixture/harness helpers are allowed to be dense
 ]
 
 "tests/load/**/*" = [
@@ -220,6 +222,10 @@ test = [
     "pytest-mock>=3.17.0",
     "testcontainers[postgres]>=4.15.0",
 ]
+vad = [
+    "numpy>=2.5.5",
+    "onnxruntime>=1.32.0",
+]
 
 # ---------------------------------------------------------------------------
 # Pytest
@@ -230,11 +236,19 @@ testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "session"
 asyncio_default_test_loop_scope = "session"
-addopts = "--strict-markers -ra"
+addopts = [
+    "--strict-markers",
+    "--strict-config",
+    "--import-mode=importlib",
+    "-ra",
+]
 markers = [
     "unit: isolated tests",
     "integration: infrastructure integration tests",
     "e2e: end-to-end tests",
+    "load: load tests",
+    "benchmark: performance measurements",
+    "live_provider: calls to real external AI providers",
     "security: security regression tests",
     "concurrency: concurrent execution tests",
     "resilience: fault injection and recovery tests",
@@ -251,4 +265,4 @@ show_missing = true
 skip_covered = true
 
 [tool.uv.sources]
-py-ddd-framework = { git = "https://github.com/Andr171p/py-ddd-framework.git", rev = "4e1c3baf9b196cbede5d7fd11e2c13ae61a9114c" }
+py-ddd-framework = { git = "https://github.com/Andr171p/py-ddd-framework.git" }

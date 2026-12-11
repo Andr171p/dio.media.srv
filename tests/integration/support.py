@@ -19,8 +19,8 @@ from src.domain.uploads.types import UploadStatus
 from src.domain.uploads.vo import UploadTarget
 from src.infra.database.repositories import SqlAlchemyAssetRepository, SqlAlchemyUploadSessionRepository
 from src.infra.outbox import OUTBOX_CHANNEL
-from tests.factories.assets import build_asset, build_asset_scope, build_file_meta
-from tests.factories.uploads import build_open_single_session, build_upload_spec, fixed_now
+from tests.support.factories.assets import build_asset, build_asset_scope, build_file_meta
+from tests.support.factories.uploads import build_open_single_session, build_upload_spec, fixed_now
 
 
 @dataclass(slots=True)

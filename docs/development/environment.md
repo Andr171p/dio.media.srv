@@ -29,14 +29,24 @@ Compose подключает сервисы из `docker/*.docker-compose.yml` �
 После `docker compose up -d` и `cp .env.example .env`:
 
 ```bash
+# API / media / processing — без VAD
 uv sync
+# transcription / e2e processing — + onnxruntime / Silero
+uv sync --group vad
+
 uv run alembic upgrade head
 
 # API (ASGI entrypoint: src.api:app)
 uv run uvicorn src.api:app --host 0.0.0.0 --port 8000 --no-access-log --reload
 
 # Temporal workers и outbox relay — в отдельных терминалах
-uv run python -m src.bootstrap.workers
+# production: один процесс/pod на queue; media — только local/e2e helper
+uv run python -m src.bootstrap.workers core
+uv run python -m src.bootstrap.workers storage
+uv run python -m src.bootstrap.workers security
+# uv run python -m src.bootstrap.workers processing
+# нужен --group vad и SILERO_VAD_MODEL_PATH (см. tests/resources/README.md)
+# uv run python -m src.bootstrap.workers transcription
 uv run python -m src.bootstrap.outbox
 ```
 
@@ -44,26 +54,35 @@ OpenAPI: http://localhost:8000/docs
 
 В Docker/CI тот же entrypoint: `uvicorn src.api:app --host 0.0.0.0 --port 8000 --no-access-log` (без `--reload`).
 
-### Контейнер приложения
+### Контейнеры приложения
 
-Соберите образ из корня репозитория.
+Два Docker target’а из одного `Dockerfile`:
+
+| Target | Назначение | VAD / onnxruntime / Silero weights |
+|---|---|---|
+| `api` (default) | API, media/processing/security workers, outbox, миграции | нет |
+| `transcription` | только transcription worker | да (`ffmpeg` + `/models/silero_vad.onnx`) |
 
 ```bash
+# API / общие workers (default stage)
 docker build -t dio-media-srv:local .
+# Transcription worker
+docker build --target transcription -t dio-media-srv:transcription .
 ```
-
-По умолчанию контейнер запускает API на порту 8000. Тот же образ используется для Temporal workers, outbox relay и отдельного запуска миграций.
 
 ```bash
 docker run --rm --env-file .env.container dio-media-srv:local alembic upgrade head
 docker run --rm --env-file .env.container -p 8000:8000 dio-media-srv:local
-docker run --rm --env-file .env.container dio-media-srv:local python -m src.bootstrap.workers
+docker run --rm --env-file .env.container dio-media-srv:local python -m src.bootstrap.workers core
+docker run --rm --env-file .env.container dio-media-srv:local python -m src.bootstrap.workers storage
+docker run --rm --env-file .env.container dio-media-srv:local python -m src.bootstrap.workers security
 docker run --rm --env-file .env.container dio-media-srv:local python -m src.bootstrap.outbox
+docker run --rm --env-file .env.container dio-media-srv:transcription
 ```
 
 Подготовьте `.env.container` с адресами PostgreSQL, S3, Temporal, ClamAV и IAM, доступными из контейнера. Если инфраструктура работает в Compose, подключите контейнер к её сети и используйте имена сервисов и внутренние порты.
 
-GitHub Actions собирает и сканирует образ в PR. После успешного Python CI на `main` workflow публикует candidate в GHCR и указывает ссылку по digest в сводке запуска.
+GitHub Actions собирает и сканирует **default** (`api`) образ в PR. Transcription image публикуйте отдельным `--target transcription` в deploy/GitOps.
 
 ### Health и телеметрия
 

@@ -1,13 +1,13 @@
 from temporalio import activity
 
 from src.application.uploads import commands
-from src.infra.temporal.dependencies import get_worker_deps, session_factory
+from src.infra.temporal.dependencies.media import get_media_deps, session_factory
 from src.infra.temporal.names import ActivityName
 
 
 @activity.defn(name=ActivityName.EXPIRE_UPLOADS)
 async def expire_uploads(limit: int) -> int:
-    deps = get_worker_deps()
+    deps = get_media_deps()
 
     async with session_factory() as uow:
         return await commands.expire_uploads_batch(

@@ -1,3 +1,7 @@
+"""Guarantees upload finalization against storage metadata and session state."""
+
+from __future__ import annotations
+
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock
 
@@ -12,7 +16,7 @@ from src.application.ingestion.exceptions import (
 )
 from src.application.ingestion.finalization import finalize_upload, find_completed_object
 from src.domain.uploads.types import UploadStatus
-from tests.factories.uploads import (
+from tests.support.factories.uploads import (
     build_open_multipart_session,
     build_open_single_session,
     build_upload_spec,

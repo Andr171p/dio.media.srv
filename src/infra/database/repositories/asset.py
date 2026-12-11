@@ -7,7 +7,7 @@ from sqlalchemy import ColumnElement
 
 from src.domain.assets.models import Asset
 from src.domain.assets.security import SecurityReport, SecurityVerdict
-from src.domain.assets.types import AssetFailureReason, AssetStatus
+from src.domain.assets.types import AssetFailureReason, AssetOrigin, AssetStatus
 from src.domain.assets.vo import AssetScope, BlobRef, ChecksumAlgorithm, FileMeta
 from src.infra.database.models import AssetOrm
 
@@ -82,7 +82,9 @@ class AssetMapper(DataMapper[Asset, AssetOrm]):
             organization_id=entity.scope.organization_id,
             namespace=entity.scope.namespace,
             status=entity.status.value,
+            origin=entity.origin.value,
             created_by=entity.created_by,
+            generated_by_job_id=entity.generated_by_job_id,
             meta_filename=None if meta is None else meta.filename,
             meta_content_type=None if meta is None else meta.content_type,
             meta_size_bytes=None if meta is None else meta.size_bytes,
@@ -125,7 +127,9 @@ class AssetMapper(DataMapper[Asset, AssetOrm]):
             version=model.version,
             scope=AssetScope(organization_id=model.organization_id, namespace=model.namespace),
             status=AssetStatus(model.status),
+            origin=AssetOrigin(model.origin),
             created_by=model.created_by,
+            generated_by_job_id=model.generated_by_job_id,
             meta=meta,
             blob=blob,
             ready_at=model.ready_at,
