@@ -223,7 +223,8 @@ async def _ensure_asset_ready(asset_id: UUID) -> None:
     target = await workflow.execute_activity(
         ActivityName.RESOLVE_SCAN_TARGET,
         asset_id,
-        result_type=ScanTarget | None,
+        # Temporal SDK stubs reject ``ScanTarget | None`` (UnionType) for result_type.
+        result_type=ScanTarget | None,  # type: ignore[arg-type]
         task_queue=CORE_QUEUE,
         start_to_close_timeout=timedelta(seconds=30),
         schedule_to_close_timeout=timedelta(minutes=5),

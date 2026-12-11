@@ -170,11 +170,11 @@ def _probe_otel() -> None:
         import httpx
 
         r = httpx.get("http://127.0.0.1:8889/metrics", timeout=5.0)
-        lines = [ln for ln in r.text.splitlines() if ln.startswith("otel_") or ln.startswith("# TYPE otel_")]
+        lines = [ln for ln in r.text.splitlines() if ln.startswith(("otel_", "# TYPE otel_"))]
         print(f"collector /metrics → {r.status_code}; otel_* sample lines={len(lines)}", flush=True)
         for ln in lines[:15]:
             print(f"  {ln}", flush=True)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         print(f"collector metrics probe failed: {exc}", flush=True)
 
 

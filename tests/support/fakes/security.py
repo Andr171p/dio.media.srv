@@ -3,7 +3,6 @@ from datetime import UTC, datetime, timedelta
 
 from src.application.security.scanner import ScanResult
 from src.domain.assets.security import SecurityVerdict
-
 from tests.support.factories.security import DEFAULT_SCANNER, DEFAULT_SCANNER_VERSION
 
 

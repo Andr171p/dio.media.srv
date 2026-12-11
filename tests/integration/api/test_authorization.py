@@ -6,8 +6,8 @@ from httpx import AsyncClient
 
 from src.api.dependencies.auth import get_current_auth
 from src.application.uploads.config import MiB
-from tests.support.factories.auth import STUB_ORGANIZATION_ID, build_auth_user
 from tests.integration.helpers import assets_url, create_upload_body, response_error_code, uploads_url
+from tests.support.factories.auth import STUB_ORGANIZATION_ID, build_auth_user
 
 pytestmark = [pytest.mark.integration, pytest.mark.security]
 

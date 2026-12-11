@@ -10,7 +10,12 @@ from src.application.auth import AuthUser
 from src.domain.assets.models import Asset
 from src.domain.assets.vo import BlobRef
 from src.infra.database.repositories import SqlAlchemyAssetRepository
-from tests.support.factories.assets import build_asset_scope, build_file_meta, build_quarantined_asset, build_ready_asset
+from tests.support.factories.assets import (
+    build_asset_scope,
+    build_file_meta,
+    build_quarantined_asset,
+    build_ready_asset,
+)
 
 pytestmark = pytest.mark.integration
 

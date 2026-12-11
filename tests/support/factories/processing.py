@@ -68,15 +68,18 @@ def make_processing_job(
     if status == ProcessingStatus.PENDING:
         return job
 
-    if status in {
-        ProcessingStatus.RUNNING,
-        ProcessingStatus.SUCCEEDED,
-        ProcessingStatus.FAILED,
-        ProcessingStatus.CANCELLING,
-        ProcessingStatus.CANCELLED,
-    }:
-        if job.status == ProcessingStatus.PENDING:
-            job.start(now=now)
+    if (
+        status
+        in {
+            ProcessingStatus.RUNNING,
+            ProcessingStatus.SUCCEEDED,
+            ProcessingStatus.FAILED,
+            ProcessingStatus.CANCELLING,
+            ProcessingStatus.CANCELLED,
+        }
+        and job.status == ProcessingStatus.PENDING
+    ):
+        job.start(now=now)
 
     if status == ProcessingStatus.SUCCEEDED:
         job.complete(

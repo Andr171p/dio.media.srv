@@ -17,8 +17,6 @@ async def test_upload_if_absent_writes_once(s3_client: S3Client) -> None:
     assert created is True
     assert duplicate is False
 
-    chunks: list[bytes] = []
-    async for chunk in s3_client.download_stream(key):
-        chunks.append(chunk)
+    chunks = [chunk async for chunk in s3_client.download_stream(key)]
 
     assert b"".join(chunks) == first_payload

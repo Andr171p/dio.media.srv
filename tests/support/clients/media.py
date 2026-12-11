@@ -123,12 +123,11 @@ class MediaClient:
         *,
         timeout: float = 120.0,
     ) -> dict:
-        job = await eventually(
+        return await eventually(
             lambda: self.get_processing_job(asset_id, job_id),
             lambda body: body["status"] in TERMINAL_JOB_STATUSES,
             timeout=timeout,
         )
-        return job
 
     async def download_asset_bytes(self, asset_id: UUID) -> bytes:
         response = await self._client.post(

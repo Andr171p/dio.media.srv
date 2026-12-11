@@ -48,11 +48,10 @@ def _fingerprint_for(asset, dto: CreateProcessingJobDTO) -> str:
 
 
 def _auth_for_asset(asset) -> object:
-    user = build_auth_user(
+    return build_auth_user(
         user_id=asset.created_by,
         organization_id=asset.scope.organization_id,
     )
-    return user
 
 
 @pytest.mark.unit
@@ -359,8 +358,7 @@ async def test_create_processing_job_reuses_non_failed_job_with_same_fingerprint
     )
     assets = [asset]
     if status is ProcessingStatus.SUCCEEDED:
-        for ref in existing.artifacts:
-            assets.append(build_ready_asset(scope=scope, asset_id=ref.id))
+        assets.extend(build_ready_asset(scope=scope, asset_id=ref.id) for ref in existing.artifacts)
     asset_repo = FakeAssetRepository(assets)
     job_repo = FakeProcessingJobRepository([existing])
     outbox = FakeOutboxStore()

@@ -162,10 +162,10 @@ def merge_chunk_transcripts(  # noqa: C901
             shifted = _shift_segment(segment, chunk, namespace_speakers=multiple_chunks)
 
             if has_overlap:
-                shifted = _trim_segment(shifted, chunk, duration_ms=duration_ms)
-
-                if shifted is None:
+                trimmed = _trim_segment(shifted, chunk, duration_ms=duration_ms)
+                if trimmed is None:
                     continue
+                shifted = trimmed
 
             if not spec.word_timestamps:
                 shifted = shifted.model_copy(update={"words": None})

@@ -26,7 +26,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         transcription.setup_transcription_operation(speech_recognizers)
 
         for speech_recognizer in speech_recognizers.values():
-            cleanup.push_async_callback(speech_recognizer.close)  # type: ignore[attr-defined]
+            cleanup.push_async_callback(speech_recognizer.close)  # type: ignore[union-attr]
 
         logging_config = LoggingConfig()
         configure_logging(logging_config)

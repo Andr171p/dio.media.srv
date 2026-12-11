@@ -8,6 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from src.application.uploads.commands import expire_uploads_batch
 from src.domain.assets.types import AssetStatus
 from src.domain.uploads.types import UploadStatus
+from tests.integration.helpers import fetch_outbox_types
+from tests.integration.support import command_context, persist_asset_and_upload
 from tests.support.factories.assets import build_asset, build_asset_scope
 from tests.support.factories.uploads import (
     build_open_single_session,
@@ -15,8 +17,6 @@ from tests.support.factories.uploads import (
     build_upload_spec,
     fixed_now,
 )
-from tests.integration.helpers import fetch_outbox_types
-from tests.integration.support import command_context, persist_asset_and_upload
 
 pytestmark = pytest.mark.integration
 

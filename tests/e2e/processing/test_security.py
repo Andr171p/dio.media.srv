@@ -20,6 +20,11 @@ async def test_infected_upload_never_reaches_ready_for_processing(media_client: 
 
 
 @pytest.mark.asyncio
-@pytest.mark.skip(reason="P1: generated artifact security rejection covered in unit/integration; wire when publication path exposes it via HTTP")
+@pytest.mark.skip(
+    reason=(
+        "P1: generated artifact security rejection covered in unit/integration; "
+        "wire when publication path exposes it via HTTP"
+    )
+)
 async def test_generated_asset_security_rejection_placeholder() -> None:
     pass

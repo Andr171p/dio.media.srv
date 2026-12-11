@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from decimal import Decimal
 from uuid import uuid4
 
 import pytest
@@ -17,8 +18,6 @@ from src.application.inference.dtos import ModelRef
 from src.application.inference.events import InferenceUsageUpdated
 from src.application.inference.exceptions import InferenceCallConflictError
 from src.application.inference.usage import Usage, UsageMetric
-from decimal import Decimal
-
 from tests.support.fakes.repositories import FakeInferenceCallRepository
 from tests.support.fakes.uow import FakeUnitOfWork
 
@@ -134,7 +133,10 @@ async def test_reserve_inference_call_rejects_conflicting_model(usage_publisher)
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_complete_inference_call_persists_terminal_state(usage_publisher, published_usage: list[InferenceUsageUpdated]) -> None:
+async def test_complete_inference_call_persists_terminal_state(
+    usage_publisher,
+    published_usage: list[InferenceUsageUpdated],
+) -> None:
     repository = FakeInferenceCallRepository()
     seed = InferenceCall(
         id=uuid4(),

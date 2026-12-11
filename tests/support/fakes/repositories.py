@@ -1,5 +1,6 @@
-from copy import deepcopy
 from typing import Any
+
+from copy import deepcopy
 from uuid import UUID
 
 from ddf.application.dtos import OffsetPagination, Page

@@ -13,13 +13,13 @@ from src.domain.assets.security import SecurityVerdict
 from src.domain.assets.types import AssetFailureReason, AssetStatus
 from src.domain.assets.vo import BlobRef
 from tests.integration.helpers import fetch_outbox_types
-from tests.support.factories.security import build_security_policy, build_security_report
-from tests.support.fakes.security import FakeMalwareScanner
 from tests.integration.support import (
     accepted_file_meta,
     command_context,
     seed_finalizing_single_upload,
 )
+from tests.support.factories.security import build_security_policy, build_security_report
+from tests.support.fakes.security import FakeMalwareScanner
 
 pytestmark = [pytest.mark.integration, pytest.mark.security]
 

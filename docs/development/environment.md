@@ -31,7 +31,7 @@ Compose подключает сервисы из `docker/*.docker-compose.yml` �
 ```bash
 # API / media / processing — без VAD
 uv sync
-# transcription / e2e processing — + onnxruntime
+# transcription / e2e processing — + onnxruntime / Silero
 uv sync --group vad
 
 uv run alembic upgrade head

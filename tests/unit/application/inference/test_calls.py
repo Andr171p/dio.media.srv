@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from decimal import Decimal
 from uuid import uuid4
 
 import pytest
@@ -17,8 +18,6 @@ from src.application.inference.calls import (
 )
 from src.application.inference.exceptions import InferenceCallConflictError, InvalidInferenceStateError
 from src.application.inference.usage import Usage, UsageMetric
-from decimal import Decimal
-
 
 NOW = datetime(2026, 1, 2, tzinfo=UTC)
 

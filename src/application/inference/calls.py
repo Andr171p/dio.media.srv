@@ -1,7 +1,7 @@
 from typing import Any
 
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import StrEnum
 from uuid import UUID
 
@@ -137,7 +137,7 @@ def complete_call(
 
     return _evolve(
         call,
-        now=now,
+        now=now or datetime.now(UTC),
         status=InferenceStatus.SUCCEEDED,
         result_key=_merge_fact(call.result_key, result_key, call_id=call.id, field="result_key"),
         actual_model=_merge_fact(call.actual_model, actual_model, call_id=call.id, field="actual_model"),

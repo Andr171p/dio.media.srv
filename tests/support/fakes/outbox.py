@@ -27,8 +27,8 @@ class FakeOutboxStore:
             self.messages.append(
                 FakeOutboxMessage(
                     id=getattr(message, "id", uuid4()),
-                    type=getattr(message, "type"),
-                    occurred_on=getattr(message, "occurred_on"),
+                    type=message.type,
+                    occurred_on=message.occurred_on,
                     payload=getattr(message, "payload", None),
                 )
             )

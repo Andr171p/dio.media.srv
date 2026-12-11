@@ -10,8 +10,8 @@ class HasSessionmaker(Protocol):
     sessionmaker: async_sessionmaker[AsyncSession]
 
 
-def make_session_factory[TDeps: HasSessionmaker](
-    get_deps: Callable[[], TDeps],
+def make_session_factory(
+    get_deps: Callable[[], HasSessionmaker],
 ) -> Callable[[], AbstractAsyncContextManager[AsyncSession]]:
     @asynccontextmanager
     async def session_factory() -> AsyncIterator[AsyncSession]:

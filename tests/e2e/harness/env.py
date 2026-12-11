@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+from typing import Literal
+
 import os
 from pathlib import Path
-from typing import Literal
 
 ROOT = Path(__file__).resolve().parents[3]
 

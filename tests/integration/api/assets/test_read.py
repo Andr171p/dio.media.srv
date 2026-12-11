@@ -5,9 +5,9 @@ from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.application.auth import AuthUser
-from tests.support.factories.assets import build_asset_scope, build_quarantined_asset
 from tests.integration.conftest import persist_asset
 from tests.integration.helpers import assets_url
+from tests.support.factories.assets import build_asset_scope, build_quarantined_asset
 
 
 async def test_get_own_asset(

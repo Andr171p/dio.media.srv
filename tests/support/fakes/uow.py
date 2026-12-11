@@ -1,3 +1,6 @@
+from __future__ import annotations
+
+
 class FakeUnitOfWork:
     """In-memory UnitOfWork that records commits and rollbacks."""
 

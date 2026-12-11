@@ -39,7 +39,7 @@ class WorkerRuntime[TDeps]:
             if close is not None:
                 await close(deps)
             elif hasattr(deps, "close"):
-                await deps.close()  # type: ignore[misc]
+                await deps.close()
 
 
 __all__ = ["WorkerRuntime"]

@@ -1,4 +1,4 @@
-from typing import BinaryIO
+from typing import BinaryIO, cast
 
 import os
 import time
@@ -170,21 +170,22 @@ class SileroVad:
         )
 
         with TemporaryFile(mode="w+b") as stderr_file:
-            process = self._open_ffmpeg(audio, stderr=stderr_file)
+            stderr = cast(BinaryIO, stderr_file)
+            process = self._open_ffmpeg(audio, stderr=stderr)
 
             if process.stdout is None:
                 _terminate_process(process)
                 raise VadError("FFmpeg stdout is unavailable")
 
             try:
-                boundaries = self._process_stream(process.stdout, stream, state, deadline=deadline)
+                boundaries = self._process_stream(cast(BinaryIO, process.stdout), stream, state, deadline=deadline)
 
                 remaining = max(0.0, deadline - time.monotonic()) if deadline is not None else None
                 return_code = process.wait(timeout=remaining)
 
                 if return_code != 0:
                     raise VadError(
-                        f"FFmpeg VAD decoding failed (code={return_code}): {_read_stderr_tail(stderr_file)}",
+                        f"FFmpeg VAD decoding failed (code={return_code}): {_read_stderr_tail(stderr)}",
                     )
 
                 return tuple(boundaries)

@@ -8,7 +8,6 @@ import pytest
 
 from src.application.processing.fingerprints import build_fingerprint
 
-
 _GOLDEN_ASSET_ID = UUID("11111111-1111-1111-1111-111111111111")
 _GOLDEN_SHA256 = "49b23b78d66e6f60eb3750f3d4565cc6835cc0853ca854b7376f37d19ac4c907"
 

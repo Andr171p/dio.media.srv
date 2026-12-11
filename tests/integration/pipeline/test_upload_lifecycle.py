@@ -11,7 +11,6 @@ from temporalio.testing import WorkflowEnvironment
 
 from src.domain.assets.security import SecurityVerdict
 from src.domain.assets.types import AssetStatus
-from tests.support.fakes.security import FakeMalwareScanner
 from tests.integration.helpers import (
     assets_url,
     create_upload_body,
@@ -29,6 +28,7 @@ from tests.integration.pipeline.harness import (
     media_execution_plane,
     run_deletion,
 )
+from tests.support.fakes.security import FakeMalwareScanner
 
 pytestmark = [pytest.mark.integration, pytest.mark.e2e]
 

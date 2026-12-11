@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from src.application.inference import InferenceResponse
-from src.application.transcription.dtos import Transcript, TranscriptSegment, TranscriptionSpec
+from src.application.transcription.dtos import Transcript, TranscriptionSpec, TranscriptSegment
 from tests.support.fakes.recognizers import FakeSpeechRecognizer
 
 CHUNK_DURATION_MS = 1_000

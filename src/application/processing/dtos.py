@@ -4,6 +4,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue, Pos
 from pydantic.alias_generators import to_camel
 
 from src.domain.processing import ProcessingStatus
+from src.domain.processing.types import JsonObject
 
 
 class CreateProcessingJobDTO(BaseModel):
@@ -61,7 +62,7 @@ class ProcessingRequest(BaseModel):
     operation: str
     spec: ProcessingSpec
 
-    execution: JsonValue = Field(default_factory=dict)
+    execution: JsonObject = Field(default_factory=dict)
 
     schema_version: int = 1
     processor_version: str = "1"

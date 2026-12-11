@@ -70,7 +70,7 @@ def _map_usage(usage: TranscriptionUsage | None) -> Usage | None:
         UsageMetric.TOTAL_TOKENS: usage.total_tokens,
     }
 
-    metrics = {metric: Decimal(value) for metric, value in values.items() if value is not None}
+    metrics = {metric.value: Decimal(value) for metric, value in values.items() if value is not None}
 
     reported_charge = ReportedCharge(amount=usage.cost_rub, currency="RUB") if usage.cost_rub is not None else None
 
@@ -85,7 +85,7 @@ class AiTunnelSpeechRecognizer:
         self._config = config
         self._client = AsyncOpenAI(
             api_key=self._config.api_key.get_secret_value(),
-            base_url=str(self._config.base_url),
+            base_url=self._config.base_url,
             timeout=self._config.timeout,
         )
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from src.application.audio.dtos import AudioChunk
-from src.application.transcription.dtos import Transcript, TranscriptSegment, TranscriptWord, TranscriptionSpec
+from src.application.transcription.dtos import Transcript, TranscriptionSpec, TranscriptSegment, TranscriptWord
 from src.application.transcription.merging import merge_chunk_transcripts, validate_chunks
 
 

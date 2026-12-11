@@ -5,6 +5,7 @@ description = "Add your description here"
 requires-python = ">=3.14"
 dependencies = [
     "alembic>=1.20.1",
+    "openai>=3.65.0",
     "py-ddd-framework[observability,s3,sqlalchemy]",
     "python-magic>=0.4.27",
     "temporalio>=1.37.0",
@@ -112,6 +113,7 @@ max-branches = 30
     "F401",
     "PLR2004",
     "PLR6301",
+    "C901",  # fixture/harness helpers are allowed to be dense
 ]
 
 "tests/load/**/*" = [
@@ -209,9 +211,6 @@ ignore_names = [
 
 [dependency-groups]
 dev = ["mypy>=1.20.2,<2", "ruff>=0.17.6,<1"]
-openai = [
-    "openai>=3.65.0",
-]
 test = [
     "asgi-lifespan>=2.1.0",
     "httpx>=0.29.0",

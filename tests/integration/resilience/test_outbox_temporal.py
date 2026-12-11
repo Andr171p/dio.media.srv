@@ -11,7 +11,6 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from temporalio.testing import WorkflowEnvironment
 
 from src.domain.assets.types import AssetStatus
-from tests.support.fakes.security import FakeMalwareScanner
 from tests.integration.helpers import (
     assets_url,
     count_pending_outbox,
@@ -24,6 +23,7 @@ from tests.integration.pipeline.harness import (
     drain_outbox,
     media_execution_plane,
 )
+from tests.support.fakes.security import FakeMalwareScanner
 
 pytestmark = [pytest.mark.integration, pytest.mark.resilience]
 

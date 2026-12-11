@@ -27,7 +27,7 @@ _UNFINISHED_STATUSES: tuple[str, ...] = (
 )
 
 
-def _extract_artifact_ids(payload: list[Mapping[str, Any] | None]) -> tuple[UUID, ...]:
+def _extract_artifact_ids(payload: list[Mapping[str, Any]] | None) -> tuple[UUID, ...]:
     return () if not payload else tuple(UUID(str(raw["id"])) for raw in payload)
 
 

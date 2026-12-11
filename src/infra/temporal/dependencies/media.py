@@ -25,7 +25,7 @@ security_policy = SecurityPolicyConfig()  # type: ignore[call-arg]
 deletion_config = DeletionConfig()
 expiration_config = ExpirationConfig()
 
-s3_config = S3Config()  # type: ignore[call-arg]
+s3_config = S3Config()
 storage = multipart_storage = s3_client = S3Client(s3_config)
 
 clamav_config = ClamAvConfig()
@@ -56,7 +56,8 @@ class MediaDeps:
 
 runtime = WorkerRuntime[MediaDeps]("media_worker_deps")
 get_media_deps = runtime.get
-session_factory = make_session_factory(get_media_deps)
+# Protocol attr vs field/@property — same runtime shape.
+session_factory = make_session_factory(get_media_deps)  # type: ignore[arg-type]
 
 
 async def build_media_deps() -> MediaDeps:

@@ -28,7 +28,7 @@ type UsagePublisherFactory = Callable[[AsyncSession], UsagePublisher]
 
 # --- process-lifetime (module-level) ---
 
-s3_config = S3Config()  # type: ignore[call-arg]
+s3_config = S3Config()
 storage = multipart_storage = s3_client = S3Client(s3_config)
 
 media_tools_config = MediaToolsConfig()
@@ -85,7 +85,8 @@ class TranscriptionDeps:
 
 runtime = WorkerRuntime[TranscriptionDeps]("transcription_worker_deps")
 get_transcription_deps: Callable[[], TranscriptionDeps] = runtime.get
-session_factory = make_session_factory(get_transcription_deps)
+# Protocol attr vs field/@property — same runtime shape.
+session_factory = make_session_factory(get_transcription_deps)  # type: ignore[arg-type]
 
 
 @asynccontextmanager
