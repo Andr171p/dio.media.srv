@@ -121,7 +121,11 @@ async def create_generated_asset(
 ) -> Asset:
     """Регистрирует уже материализованный generated ``Asset``."""
 
-    snapshot = await get_or_raise_not_found(job_repository.read, job_id, ProcessingJob,)
+    snapshot = await get_or_raise_not_found(
+        job_repository.read,
+        job_id,
+        ProcessingJob,
+    )
 
     # Единый порядок блокировок: source -> job -> generated.
     source = await get_or_raise_not_found(asset_repository.read_for_update, snapshot.asset_id, Asset)

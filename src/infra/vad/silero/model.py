@@ -14,8 +14,14 @@ class SileroOnnxStream:
 
     def __init__(self, session: ort.InferenceSession) -> None:
         self._session = session
-        self._state = np.zeros((2, 1, 128), dtype=np.float32,)
-        self._context = np.zeros((1, self.CONTEXT_SAMPLES), dtype=np.float32,)
+        self._state = np.zeros(
+            (2, 1, 128),
+            dtype=np.float32,
+        )
+        self._context = np.zeros(
+            (1, self.CONTEXT_SAMPLES),
+            dtype=np.float32,
+        )
 
     def reset(self) -> None:
         """Сбрасывает recurrent state перед новым аудио."""
@@ -59,7 +65,7 @@ class SileroOnnxStream:
         )
 
         self._state = state
-        self._context = model_input[:, -self.CONTEXT_SAMPLES:].copy()
+        self._context = model_input[:, -self.CONTEXT_SAMPLES :].copy()
 
         return float(np.asarray(output).squeeze())
 

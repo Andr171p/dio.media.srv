@@ -34,6 +34,7 @@ scanner = clamav_client = ClamAvClient(clamav_config)
 
 # --- scoped via AsyncSession ---
 
+
 @dataclass(frozen=True, slots=True)
 class MediaDeps:
     sessionmaker: async_sessionmaker[AsyncSession]

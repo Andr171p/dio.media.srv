@@ -37,11 +37,7 @@ async def recognize_file_async(request: Request, authorization: Annotated[str | 
         body: dict[str, Any] = await request.json()
         content_b64 = str(body.get("content") or "")
         duration_ms = duration_ms_from_base64_wav(content_b64)
-        lang_codes = (
-            body.get("recognitionModel", {})
-            .get("languageRestriction", {})
-            .get("languageCode", ["ru-RU"])
-        )
+        lang_codes = body.get("recognitionModel", {}).get("languageRestriction", {}).get("languageCode", ["ru-RU"])
         language = lang_codes[0] if lang_codes else "ru-RU"
 
         failed = state.scenario is ProviderScenario.OPERATION_FAILED

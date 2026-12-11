@@ -73,7 +73,9 @@ class ProcessingJob(AggregateRoot):
     def complete(self, *, result: JsonObject, artifacts: tuple[AssetRef, ...], now: datetime) -> bool:
         if self.status == ProcessingStatus.SUCCEEDED:
             if self.result != result or self.artifacts != artifacts:
-                raise ProcessingResultConflictError("Job already has another result",)
+                raise ProcessingResultConflictError(
+                    "Job already has another result",
+                )
 
             return False
 

@@ -42,6 +42,7 @@ def register_operation[S: ProcessingSpec](
 
         _operations[key] = prepare_request
         return prepare
+
     return decorator
 
 

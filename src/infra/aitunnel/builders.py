@@ -126,9 +126,7 @@ def _build_segment(segment: Segment, spec: TranscriptionSpec, *, index: int) -> 
         started_ms=_to_ms(segment.start),
         ended_ms=_to_ms(segment.end),
         words=(
-            tuple(_build_word(word) for word in segment.words if word.text.strip())
-            if spec.word_timestamps
-            else None
+            tuple(_build_word(word) for word in segment.words if word.text.strip()) if spec.word_timestamps else None
         ),
     )
 
@@ -140,8 +138,8 @@ def build_transcript(payload: TranscriptionPayload, spec: TranscriptionSpec, dur
     has_word_speakers = any(word.speaker_id is not None for word in payload.words)
     has_segment_speakers = any(segment.speaker is not None for segment in payload.segments)
 
-    has_nested_words = (
-            bool(payload.segments) and all(segment.words for segment in payload.segments if segment.text.strip())
+    has_nested_words = bool(payload.segments) and all(
+        segment.words for segment in payload.segments if segment.text.strip()
     )
 
     if spec.diarization and has_word_speakers:

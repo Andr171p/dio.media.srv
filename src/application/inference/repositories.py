@@ -9,6 +9,7 @@ from .calls import InferenceCall
 @dataclass(frozen=True, slots=True)
 class InferenceReservation:
     """Результат атомарной резервации попытки inference."""
+
     call: InferenceCall
     acquired: bool
 

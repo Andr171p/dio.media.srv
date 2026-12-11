@@ -20,7 +20,7 @@ Confidence = Annotated[
         le=1,
         allow_inf_nan=False,
         description="Нормализованная уверенность распознавания",
-    )
+    ),
 ]
 
 

@@ -143,9 +143,7 @@ class FakeProcessingJobRepository:
             ProcessingStatus.CANCELLING,
         }
         return tuple(
-            _snapshot(job)
-            for job in self._jobs.values()
-            if job.asset_id == asset_id and job.status in unfinished
+            _snapshot(job) for job in self._jobs.values() if job.asset_id == asset_id and job.status in unfinished
         )
 
     async def find_output_ids(self, asset_id: UUID) -> tuple[UUID, ...]:
@@ -163,11 +161,7 @@ class FakeProcessingJobRepository:
         scope: AssetScope,
         pagination: OffsetPagination,
     ) -> Page[ProcessingJob]:
-        items = [
-            _snapshot(job)
-            for job in self._jobs.values()
-            if job.asset_id == asset_id and job.scope == scope
-        ]
+        items = [_snapshot(job) for job in self._jobs.values() if job.asset_id == asset_id and job.scope == scope]
         items.sort(key=lambda job: job.created_at, reverse=True)
         offset = pagination.offset
         limit = pagination.limit

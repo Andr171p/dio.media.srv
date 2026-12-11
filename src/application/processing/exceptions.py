@@ -27,12 +27,10 @@ class ProcessingOperationDisabledError(ApplicationError):
         super().__init__(msg)
 
 
-class ProcessingSourceUnavailableError(ApplicationError):
-    ...
+class ProcessingSourceUnavailableError(ApplicationError): ...
 
 
-class ProcessingArtifactUnavailableError(ApplicationError):
-    ...
+class ProcessingArtifactUnavailableError(ApplicationError): ...
 
 
 class ProcessingSourceTooLargeError(ApplicationError):
@@ -59,8 +57,7 @@ class ProcessingCancellationInProgressError(ApplicationError):
     status_code = HTTPStatus.CONFLICT
     error_code = "processing_cancellation_in_progress"
 
-    def __init__(self, job_id: UUID) -> None:
-        ...
+    def __init__(self, job_id: UUID) -> None: ...
 
 
 class ProcessingNotRunningError(ApplicationError):
@@ -69,5 +66,4 @@ class ProcessingNotRunningError(ApplicationError):
     status_code = ...
     error_code = "processing_not_running"
 
-    def __init__(self, job_id: UUID) -> None:
-        ...
+    def __init__(self, job_id: UUID) -> None: ...

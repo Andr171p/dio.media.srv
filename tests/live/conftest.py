@@ -19,11 +19,7 @@ def _live_enabled() -> bool:
 
 
 def _require_live_credentials() -> None:
-    missing = [
-        name
-        for name in ("AITUNNEL_API_KEY", "SPEECHKIT_API_KEY", "SPEECHKIT_FOLDER_ID")
-        if not getenv(name)
-    ]
+    missing = [name for name in ("AITUNNEL_API_KEY", "SPEECHKIT_API_KEY", "SPEECHKIT_FOLDER_ID") if not getenv(name)]
     if missing:
         pytest.skip(f"Missing live credentials: {', '.join(missing)}")
 
@@ -41,9 +37,7 @@ def live_stack() -> Iterator[ManagedStack]:
     _require_live_credentials()
 
     if not infra_available():
-        pytest.skip(
-            "Compose infra not reachable (Postgres/Temporal/S3). Run `docker compose up -d`."
-        )
+        pytest.skip("Compose infra not reachable (Postgres/Temporal/S3). Run `docker compose up -d`.")
 
     stack = ManagedStack(
         base_url=f"http://{DEFAULT_HOST}:{DEFAULT_PORT}",

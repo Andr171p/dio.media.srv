@@ -17,7 +17,8 @@ def build_processing_job_response(job: ProcessingJob) -> ProcessingJobResponse:
         result=job.result if succeeded else None,
         artifacts=(
             tuple(ProcessingJobResponse.AssetRefResponse.model_validate(artifact) for artifact in job.artifacts)
-            if succeeded else ()
+            if succeeded
+            else ()
         ),
         failure_code=job.failure.code if job.failure is not None else None,
         created_at=job.created_at,

@@ -87,9 +87,7 @@ class _VadStateMachine:
         self._config = config
 
         self._negative_threshold = (
-            config.negative_threshold
-            if config.negative_threshold is not None
-            else max(config.threshold - 0.15, 0.0)
+            config.negative_threshold if config.negative_threshold is not None else max(config.threshold - 0.15, 0.0)
         )
         self._min_silence_samples = round(config.sample_rate * config.min_silence_duration_ms / 1000)
         self._speech_pad_samples = round(config.sample_rate * config.speech_pad_ms / 1000)
@@ -253,7 +251,10 @@ class SileroVad:
         previous_speech_end: int | None = None
 
         while frame := _read_frame(audio, frame_bytes, deadline=deadline):
-            samples = _pcm16_to_float32(frame, expected_samples=window_samples,)
+            samples = _pcm16_to_float32(
+                frame,
+                expected_samples=window_samples,
+            )
 
             probability = model.predict(samples)
 
@@ -266,11 +267,7 @@ class SileroVad:
                 previous_speech_end = event.end
                 continue
 
-            if (
-                event.start is not None
-                and previous_speech_end is not None
-                and event.start > previous_speech_end
-            ):
+            if event.start is not None and previous_speech_end is not None and event.start > previous_speech_end:
                 boundary_sample = (previous_speech_end + event.start) // 2
                 boundaries.append(_samples_to_ms(boundary_sample, self._config.sample_rate))
                 previous_speech_end = None

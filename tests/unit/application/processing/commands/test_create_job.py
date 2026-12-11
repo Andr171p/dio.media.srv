@@ -423,7 +423,6 @@ async def test_create_processing_job_skips_succeeded_when_artifacts_gone(
     assert len(job_repo.jobs) == 2
 
 
-
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_create_processing_job_does_not_reuse_failed_job(

@@ -38,6 +38,4 @@ class InferenceCallOrm(Base, EntityMixin):
 
     revision: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default=text("1"))
 
-    __table_args__ = (
-        UniqueConstraint("job_id", "step", "attempt", name="uq_inference_calls_job_step_attempt"),
-    )
+    __table_args__ = (UniqueConstraint("job_id", "step", "attempt", name="uq_inference_calls_job_step_attempt"),)

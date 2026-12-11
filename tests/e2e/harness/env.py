@@ -84,12 +84,7 @@ def apply_e2e_env(*, providers: ProviderMode | None = None) -> None:
             ("SPEECHKIT_OPERATIONS_URL", "https://operation.api.cloud.yandex.net"),
         ):
             current = os.getenv(key, "")
-            if (
-                not current
-                or SIMULATOR_HOST in current
-                or "localhost" in current
-                or f":{SIMULATOR_PORT}" in current
-            ):
+            if not current or SIMULATOR_HOST in current or "localhost" in current or f":{SIMULATOR_PORT}" in current:
                 os.environ[key] = production
 
         os.environ.setdefault("TRANSCRIPTION_FAST_MODEL__PROVIDER", LIVE_FAST_MODEL_PROVIDER)
