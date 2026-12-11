@@ -85,7 +85,7 @@ class AiTunnelSpeechRecognizer:
         self._config = config
         self._client = AsyncOpenAI(
             api_key=self._config.api_key.get_secret_value(),
-            base_url=self._config.base_url,
+                base_url=str(self._config.base_url),
             timeout=self._config.timeout,
         )
 
