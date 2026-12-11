@@ -28,14 +28,23 @@ jobs:
       workflow-audit: true
 
   docker-check:
-    name: Docker check
+    name: Docker check (api)
     if: github.event_name != 'push' || github.ref != 'refs/heads/main'
     uses: Andr171p/dios-ci/.github/workflows/docker-ci.yml@4e8131cb3deaed64b83dd4fc96ee676c59e45b2c
     with:
       component: media
+      target: api
+
+  docker-check-transcription:
+    name: Docker check (transcription)
+    if: github.event_name != 'push' || github.ref != 'refs/heads/main'
+    uses: Andr171p/dios-ci/.github/workflows/docker-ci.yml@4e8131cb3deaed64b83dd4fc96ee676c59e45b2c
+    with:
+      component: media
+      target: transcription
 
   docker-publish:
-    name: Docker publish
+    name: Docker publish (api)
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [python]
     permissions:
@@ -44,34 +53,90 @@ jobs:
     uses: Andr171p/dios-ci/.github/workflows/docker-ci.yml@4e8131cb3deaed64b83dd4fc96ee676c59e45b2c
     with:
       component: media
+      target: api
+      publish: true
+
+  docker-publish-transcription:
+    name: Docker publish (transcription)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [python]
+    permissions:
+      contents: read
+      packages: write
+    uses: Andr171p/dios-ci/.github/workflows/docker-ci.yml@4e8131cb3deaed64b83dd4fc96ee676c59e45b2c
+    with:
+      component: media
+      target: transcription
       publish: true
 
   # Requires repository secret DEPLOYMENT_TOKEN (dios-deployments PR / dispatch).
-  # dios-ci consumers never float on @main / @v1 — pin promote-artifact SHA.
+  # Payload includes primary api digest + images.transcription for dual-image promote.
   promote:
     name: Promote Stage
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [python, docker-publish]
+    needs: [python, docker-publish, docker-publish-transcription]
     permissions:
       contents: read
-    uses: Andr171p/dios-ci/.github/workflows/promote-artifact.yml@f1423d6fbfd28f0d7336c61efc930690afb8d2a8
-    with:
-      service: media
-      digest: ${{ needs.docker-publish.outputs.digest }}
-      source-commit: ${{ github.sha }}
-      ci-run-id: ${{ github.run_id }}
-      ci-run-attempt: ${{ github.run_attempt }}
-    secrets:
-      deployment-token: ${{ secrets.DEPLOYMENT_TOKEN }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Validate digests
+        env:
+          API_DIGEST: ${{ needs.docker-publish.outputs.digest }}
+          TRANSCRIPTION_DIGEST: ${{ needs.docker-publish-transcription.outputs.digest }}
+        run: |
+          [[ "$API_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "invalid api digest"; exit 1; }
+          [[ "$TRANSCRIPTION_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "invalid transcription digest"; exit 1; }
+
+      - name: Send artifact-published event
+        env:
+          GH_TOKEN: ${{ secrets.DEPLOYMENT_TOKEN }}
+          API_DIGEST: ${{ needs.docker-publish.outputs.digest }}
+          TRANSCRIPTION_DIGEST: ${{ needs.docker-publish-transcription.outputs.digest }}
+        run: |
+          jq -n \
+            --arg service media \
+            --arg repository "$GITHUB_REPOSITORY" \
+            --arg digest "$API_DIGEST" \
+            --arg transcription_digest "$TRANSCRIPTION_DIGEST" \
+            --arg source_commit "$GITHUB_SHA" \
+            --arg run_id "$GITHUB_RUN_ID" \
+            --arg run_attempt "$GITHUB_RUN_ATTEMPT" \
+            '{
+              event_type: "artifact-published",
+              client_payload: {
+                schema_version: 1,
+                service: $service,
+                repository: $repository,
+                digest: $digest,
+                source_commit: $source_commit,
+                ci_run_id: ($run_id | tonumber),
+                ci_run_attempt: ($run_attempt | tonumber),
+                version: "",
+                images: {
+                  transcription: { digest: $transcription_digest }
+                }
+              }
+            }' > "$RUNNER_TEMP/dispatch.json"
+          gh api \
+            --method POST \
+            -H "Accept: application/vnd.github+json" \
+            "/repos/Andr171p/dios-deployments/dispatches" \
+            --input "$RUNNER_TEMP/dispatch.json"
 
   gate:
     name: Service CI Gate
-    needs: [python, docker-check, docker-publish]
+    needs:
+      - python
+      - docker-check
+      - docker-check-transcription
+      - docker-publish
+      - docker-publish-transcription
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require Python CI and the selected Docker job
+      - name: Require Python CI and the selected Docker jobs
         shell: bash
         env:
           JOB_RESULTS: ${{ toJSON(needs) }}
@@ -80,9 +145,15 @@ jobs:
           if ! jq -e --arg publish "$PUBLISH_IMAGE" '
             .python.result == "success" and
             (if $publish == "true" then
-              ."docker-publish".result == "success" and ."docker-check".result == "skipped"
+              ."docker-publish".result == "success" and
+              ."docker-publish-transcription".result == "success" and
+              ."docker-check".result == "skipped" and
+              ."docker-check-transcription".result == "skipped"
             else
-              ."docker-check".result == "success" and ."docker-publish".result == "skipped"
+              ."docker-check".result == "success" and
+              ."docker-check-transcription".result == "success" and
+              ."docker-publish".result == "skipped" and
+              ."docker-publish-transcription".result == "skipped"
             end)
           ' <<< "$JOB_RESULTS" >/dev/null; then
             jq 'map_values(.result)' <<< "$JOB_RESULTS"
