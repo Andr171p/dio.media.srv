@@ -30,7 +30,7 @@ jobs:
   docker-check:
     name: Docker check (api)
     if: github.event_name != 'push' || github.ref != 'refs/heads/main'
-    uses: Andr171p/dios-ci/.github/workflows/docker-ci.yml@4e8131cb3deaed64b83dd4fc96ee676c59e45b2c
+    uses: Andr171p/dios-ci/.github/workflows/docker-ci.yml@27ffe7c6fb8998e3a3264bee727abd505ef27070
     with:
       component: media
       target: api
@@ -38,7 +38,7 @@ jobs:
   docker-check-transcription:
     name: Docker check (transcription)
     if: github.event_name != 'push' || github.ref != 'refs/heads/main'
-    uses: Andr171p/dios-ci/.github/workflows/docker-ci.yml@4e8131cb3deaed64b83dd4fc96ee676c59e45b2c
+    uses: Andr171p/dios-ci/.github/workflows/docker-ci.yml@27ffe7c6fb8998e3a3264bee727abd505ef27070
     with:
       component: media
       target: transcription
@@ -50,7 +50,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: Andr171p/dios-ci/.github/workflows/docker-ci.yml@4e8131cb3deaed64b83dd4fc96ee676c59e45b2c
+    uses: Andr171p/dios-ci/.github/workflows/docker-ci.yml@27ffe7c6fb8998e3a3264bee727abd505ef27070
     with:
       component: media
       target: api
@@ -63,7 +63,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: Andr171p/dios-ci/.github/workflows/docker-ci.yml@4e8131cb3deaed64b83dd4fc96ee676c59e45b2c
+    uses: Andr171p/dios-ci/.github/workflows/docker-ci.yml@27ffe7c6fb8998e3a3264bee727abd505ef27070
     with:
       component: media
       target: transcription
