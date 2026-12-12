@@ -1,3 +1,5 @@
+from typing import Final
+
 import asyncio
 from collections.abc import Buffer
 from concurrent.futures import Executor
@@ -13,7 +15,7 @@ from src.application.imaging.exceptions import ImageTooLargeError, InvalidImageE
 
 from .config import PillowConfig
 
-_SUPPORTED_FORMATS = ("JPEG", "PNG", "WEBP", "BMP", "TIFF")
+_SUPPORTED_FORMATS: Final[frozenset[str]] = frozenset({"JPEG", "PNG", "WEBP", "BMP", "TIFF"})
 
 
 class _LimitedBuffer(BytesIO):
@@ -219,10 +221,7 @@ class PillowImagePreparer:
         if not future.cancelled():
             future.exception()
 
-    def _prepare_sync(
-        self,
-        content: bytes,
-    ) -> PreparedImage:
+    def _prepare_sync(self, content: bytes) -> PreparedImage:
         with _decode_image(content, self._config) as image:
             encoded = _encode_png(image, self._config)
 
