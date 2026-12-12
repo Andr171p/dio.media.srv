@@ -40,6 +40,21 @@ API RPS / latency / errors; jobs created/completed; e2e job duration; Temporal b
 
 Локальный мониторинг: `docker compose up` с Prometheus + Grafana (см. `docker/observability`).
 
+## Micro-benches (`tests/load/bench`)
+
+Локальные сравнения реализаций без k6 / полного стека:
+
+```bash
+# multipart sign strategies
+uv run python tests/load/bench/sign_strategies.py
+
+# OCR image preparation: Pillow vs pyvips (нужен --group imaging + libvips)
+uv sync --group imaging --group test
+uv run --group imaging --group test python tests/load/bench/image_preparation.py
+```
+
+Выводы по imaging: [docs/development/image-preparation.md](../../docs/development/image-preparation.md).
+
 ## Важно
 
 - Уникальные asset/params на итерацию — иначе fingerprint reuse превратит load в чтение готовых jobs.

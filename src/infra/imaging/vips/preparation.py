@@ -131,8 +131,18 @@ def _normalize_image(image: pyvips.Image, config: PyVipsConfig) -> pyvips.Image:
     return _normalize_channels(rotated, config)
 
 
+def _strip_metadata(image: pyvips.Image) -> pyvips.Image:
+    """Убирает ICC/EXIF и прочий sidecar, чтобы PNG был нейтральным для OCR."""
+    cleaned = image.copy()
+    for field in ("icc-profile-data", "exif-data", "xmp-data", "iptc-data"):
+        if cleaned.get_typeof(field) != 0:
+            cleaned.remove(field)
+    return cleaned
+
+
 def _encode_png(image: pyvips.Image, config: PyVipsConfig) -> bytes:
-    encoded: bytes = image.pngsave_buffer(compression=config.png_compress_level, interlace=False, profile="")
+    cleaned = _strip_metadata(image)
+    encoded: bytes = cleaned.pngsave_buffer(compression=config.png_compress_level, interlace=False)
 
     if len(encoded) > config.max_output_bytes:
         raise ImageTooLargeError(f"Encoded image exceeds {config.max_output_bytes} bytes")

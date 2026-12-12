@@ -213,6 +213,7 @@ ignore_names = [
 dev = ["mypy>=1.20.2,<2", "ruff>=0.17.6,<1"]
 imaging = [
     "pillow>=13.0.0",
+    "pyvips>=3.0.0",
 ]
 test = [
     "asgi-lifespan>=2.1.0",

@@ -15,7 +15,8 @@ from src.application.imaging.exceptions import ImageTooLargeError, InvalidImageE
 
 from .config import PillowConfig
 
-_SUPPORTED_FORMATS: Final[frozenset[str]] = frozenset({"JPEG", "PNG", "WEBP", "BMP", "TIFF"})
+_SUPPORTED_FORMATS: Final[tuple[str, ...]] = ("JPEG", "PNG", "WEBP", "BMP", "TIFF")
+_SUPPORTED_FORMAT_SET: Final[frozenset[str]] = frozenset(_SUPPORTED_FORMATS)
 
 
 class _LimitedBuffer(BytesIO):
@@ -82,7 +83,7 @@ def _decode_image(content: bytes, config: PillowConfig) -> Image.Image:
 
     try:
         with BytesIO(content) as stream, Image.open(stream, formats=_SUPPORTED_FORMATS) as source:
-            if source.format not in _SUPPORTED_FORMATS:
+            if source.format not in _SUPPORTED_FORMAT_SET:
                 raise UnsupportedImageFormatError("Unsupported image format")
 
             _validate_dimensions(source, config)

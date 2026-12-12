@@ -31,6 +31,8 @@ Compose подключает сервисы из `docker/*.docker-compose.yml` �
 ```bash
 # API / media / processing — без VAD
 uv sync
+# OCR / image preparation — Pillow + pyvips (нужен системный libvips)
+uv sync --group imaging
 # transcription / e2e processing — + onnxruntime / Silero
 uv sync --group vad
 
@@ -51,6 +53,8 @@ uv run python -m src.bootstrap.outbox
 ```
 
 OpenAPI: http://localhost:8000/docs
+
+Для pyvips на Windows: `winget install libvips.libvips` и PATH к `vips-dev-*/bin`. На Linux: пакет `libvips42` (или аналог дистрибутива). Выбор backend и цифры бенча: [image-preparation.md](image-preparation.md).
 
 В Docker/CI тот же entrypoint: `uvicorn src.api:app --host 0.0.0.0 --port 8000 --no-access-log` (без `--reload`).
 
