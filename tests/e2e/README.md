@@ -9,7 +9,7 @@
 
 ```bash
 docker compose up -d
-uv sync --group test --group vad
+uv sync --group test --group onnx
 uv run pytest tests/e2e -m e2e -v
 ```
 

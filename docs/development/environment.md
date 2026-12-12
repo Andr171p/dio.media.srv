@@ -33,8 +33,10 @@ Compose подключает сервисы из `docker/*.docker-compose.yml` �
 uv sync
 # OCR / image preparation — Pillow + pyvips (нужен системный libvips)
 uv sync --group imaging
-# transcription / e2e processing — + onnxruntime / Silero
-uv sync --group vad
+# OCR engine
+uv sync --group ocr
+# transcription / e2e — shared ONNX runtime (+ Silero weights отдельно)
+uv sync --group onnx
 
 uv run alembic upgrade head
 
@@ -47,7 +49,7 @@ uv run python -m src.bootstrap.workers core
 uv run python -m src.bootstrap.workers storage
 uv run python -m src.bootstrap.workers security
 # uv run python -m src.bootstrap.workers processing
-# нужен --group vad и SILERO_VAD_MODEL_PATH (см. tests/resources/README.md)
+# нужен --group onnx и SILERO_VAD_MODEL_PATH (см. tests/resources/README.md)
 # uv run python -m src.bootstrap.workers transcription
 uv run python -m src.bootstrap.outbox
 ```
@@ -62,10 +64,10 @@ OpenAPI: http://localhost:8000/docs
 
 Два Docker target’а из одного `Dockerfile`:
 
-| Target | Назначение | VAD / onnxruntime / Silero weights |
+| Target | Назначение | Extra groups / system deps |
 |---|---|---|
 | `api` (default) | API, media/processing/security workers, outbox, миграции | нет |
-| `transcription` | только transcription worker | да (`ffmpeg` + `/models/silero_vad.onnx`) |
+| `transcription` | только transcription worker | `--group onnx` + `ffmpeg` + `/models/silero_vad.onnx` |
 
 ```bash
 # API / общие workers (default stage)

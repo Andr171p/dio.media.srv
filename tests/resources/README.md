@@ -25,22 +25,22 @@ mkdir -p tests/resources/models .models
 curl -L -o tests/resources/models/silero_vad.onnx \
   "https://github.com/snakers4/silero-vad/raw/v5.1/src/silero_vad/data/silero_vad.onnx"
 
-# e2e / transcription locally need the vad dependency group:
-uv sync --group test --group vad
+# e2e / transcription locally need the onnx dependency group:
+uv sync --group test --group onnx
 ```
 
 Managed e2e sets `SILERO_VAD_MODEL_PATH` to that file (override via env). Local scratch may live in gitignored `.models/`.
 
 ### CI
 
-`e2e-setup.sh` ensures the ONNX file exists. E2E nightly syncs with `test,vad`. Unit/integration do **not** install `vad` and do not need the model.
+`e2e-setup.sh` ensures the ONNX file exists. E2E nightly syncs with `test,onnx`. Unit/integration do **not** install `onnx` and do not need the model.
 
 ### Production images
 
 | Image target | Contents |
 |---|---|
 | `api` (default `docker build`) | App + main deps only — **no** `onnxruntime`, **no** Silero weights |
-| `transcription` | App + `--group vad` + `ffmpeg` + `/models/silero_vad.onnx` |
+| `transcription` | App + `--group onnx` + `ffmpeg` + `/models/silero_vad.onnx` |
 
 ```bash
 docker build -t dio-media-srv:local .

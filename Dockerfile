@@ -27,7 +27,7 @@ RUN apt-get update \
 
 COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-default-groups --group vad --no-install-project --no-editable
+    uv sync --locked --no-default-groups --group onnx --no-install-project --no-editable
 
 # --- Shared runtime base -----------------------------------------------------
 FROM python-base AS runtime-base
