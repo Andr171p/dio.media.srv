@@ -1,0 +1,1 @@
+PROVIDER = "yandex_cloud"
