@@ -5,8 +5,13 @@ from pydantic import ValidationError
 from src.application.imaging.dtos import PreparedImage
 from src.application.inference import InferenceResponse, Usage, UsageMetric
 from src.application.inference.provider_errors import ProviderError, ProviderErrorType
-from src.application.ocr.exceptions import UnsupportedOcrInputError, UnsupportedOcrLanguageError
-from src.infra.yandex_cloud.ocr.config import YANDEX_PROVIDER, YandexOcrConfig
+from src.application.ocr.dtos import OcrResult
+from src.application.ocr.exceptions import (
+    UnsupportedOcrConfigurationError,
+    UnsupportedOcrInputError,
+    UnsupportedOcrLanguageError,
+)
+from src.infra.yandex_cloud.ocr.config import SUPPORTED_MODELS, YANDEX_PROVIDER, YandexOcrConfig
 
 from .builders import map_result
 from .client import YandexOcrClient
@@ -54,11 +59,25 @@ class YandexOcrRecognizer:
         self._config = config
         self._client = YandexOcrClient(config)
 
-    async def recognize(self, image: PreparedImage, *, languages: tuple[str, ...]) -> ...:
+    async def recognize(
+        self,
+        image: PreparedImage,
+        *,
+        model: str,
+        languages: tuple[str, ...],
+    ) -> InferenceResponse[OcrResult]:
+        if model not in SUPPORTED_MODELS:
+            raise UnsupportedOcrConfigurationError(f"Unsupported Yandex OCR model: {model}")
+
         _validate_languages(languages)
         _validate_image(image, self._config)
 
-        annotation, request_id = await self._client.recognize(image.content, image.mime_type, languages=languages)
+        annotation, request_id = await self._client.recognize(
+            image.content,
+            image.mime_type,
+            model=model,
+            languages=languages,
+        )
 
         try:
             result = map_result(annotation, image, request_id=request_id)
@@ -74,7 +93,7 @@ class YandexOcrRecognizer:
 
         return InferenceResponse(
             result=result,
-            model=self._config.model,
+            model=model,
             usage=Usage(metrics={UsageMetric.INPUT_IMAGES: Decimal(1)}),
             provider_request_id=request_id,
         )

@@ -8,7 +8,7 @@ import aiohttp
 from pydantic import ValidationError
 
 from src.application.inference.provider_errors import ProviderError, ProviderErrorType
-from src.infra.yandex_cloud.ocr.config import YANDEX_OCR_ENDPOINT, YANDEX_PROVIDER, YandexOcrConfig
+from src.infra.yandex_cloud.ocr.config import YANDEX_OCR_ENDPOINT, YANDEX_PROVIDER, OcrModel, YandexOcrConfig
 from src.infra.yandex_cloud.ocr.dtos import RecognizeTextEnvelope, TextAnnotation, response_adapter
 
 _MIME_TYPES = {"image/png": "PNG", "image/jpeg": "JPEG"}
@@ -190,13 +190,14 @@ class YandexOcrClient:
         content: bytes,
         mime_type: str,
         *,
+        model: OcrModel,
         languages: tuple[str, ...],
     ) -> tuple[TextAnnotation, str | None]:
         async with self._slots:
             payload = {
                 "mimeType": _MIME_TYPES[mime_type],
                 "languageCodes": list(languages),
-                "model": self._config.model,
+                "model": model,
                 "content": base64.b64encode(content).decode("ascii"),
             }
 

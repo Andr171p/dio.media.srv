@@ -3,6 +3,8 @@ from typing import Annotated, Literal
 from pydantic import Field, PositiveInt, SecretStr, StringConstraints
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+type OcrModel = Literal["page", "page-column-sort"]
+
 YANDEX_PROVIDER = "yandex_cloud"
 
 YANDEX_OCR_ENDPOINT = "https://ai.api.cloud.yandex.net/ocr/v1/recognizeText"
@@ -10,9 +12,9 @@ YANDEX_OCR_ENDPOINT = "https://ai.api.cloud.yandex.net/ocr/v1/recognizeText"
 YANDEX_OCR_MAX_FILE_BYTES = 10_000_000
 YANDEX_OCR_MAX_PIXELS = 20_000_000
 
-PositiveSeconds = Annotated[float, Field(gt=0, allow_inf_nan=False)]
+SUPPORTED_MODELS = frozenset({"page", "page-column-sort"})
 
-type OcrModel = Literal["page", "page-column-sort"]
+PositiveSeconds = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 
 
 class YandexOcrConfig(BaseSettings):
@@ -20,8 +22,6 @@ class YandexOcrConfig(BaseSettings):
 
     api_key: SecretStr
     folder_id: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
-
-    model: OcrModel = "page"
 
     connect_timeout: PositiveSeconds = 5.0
     socket_connect_timeout: PositiveSeconds = 5.0

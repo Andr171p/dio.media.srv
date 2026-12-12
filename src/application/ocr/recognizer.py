@@ -11,5 +11,6 @@ class OcrRecognizer(Protocol):
         self,
         image: PreparedImage,
         *,
+        model: str,
         languages: tuple[str, ...]
     ) -> InferenceResponse[OcrResult]: ...

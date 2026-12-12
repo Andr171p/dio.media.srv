@@ -49,6 +49,7 @@ from src.application.inference.commands import (
     reserve_inference_call,
 )
 from src.application.inference.exceptions import InferenceCallConflictError, InferenceRecoveryRequiredError
+from src.application.inference.keys import build_inference_result_key
 from src.application.inference.provider_errors import ProviderError, ProviderErrorType
 from src.application.processing.exceptions import ProcessingNotRunningError
 from src.domain.processing import ProcessingJob, ProcessingStatus
@@ -71,10 +72,6 @@ logger = logging.getLogger(__name__)
 
 def _recognition_step(target: RecognitionTarget) -> str:
     return f"transcribe:{target.chunk.index:06d}"
-
-
-def _response_key(call: InferenceCall) -> str:
-    return f"processing/{call.job_id}/inference/{call.id}/response.json"
 
 
 async def _find_call(job: ProcessingJob, target: RecognitionTarget, *, scope: InferenceScope) -> InferenceCall | None:
@@ -194,7 +191,7 @@ async def _persist_response(
     ):
         raise InferenceCallConflictError(call.id, "provider_request_id")
 
-    key = _response_key(call)
+    key = build_inference_result_key(call.job_id, call.id)
 
     stored = StoredRecognitionResponse(
         call_id=call.id,
@@ -254,7 +251,7 @@ async def _restore_response(
     if call.status == InferenceStatus.FAILED:
         raise RecognitionFailedError(call.id)
 
-    key = call.result_key or _response_key(call)
+    key = call.result_key or build_inference_result_key(call.job_id, call.id)
 
     if (stored := await _read_response(storage, key)) is None:
         if call.status == InferenceStatus.SUCCEEDED:

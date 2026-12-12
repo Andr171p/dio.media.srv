@@ -1,31 +1,30 @@
 """Регистрация подготовки входных данных для ``ProcessingJob``."""
 
-from src.application.processing import operations
+from src.application.inference import ModelRef
 from src.domain.assets import Asset
 from src.domain.processing import JsonObject
 
-from .dtos import OcrSpec
-from .exceptions import UnsupportedOcrInputError
+from .config import OcrConfig
+from .dtos import OcrExecution, OcrSpec
+from .exceptions import UnsupportedOcrConfigurationError, UnsupportedOcrInputError
+from .types import OcrMode
 
 OCR_OPERATION = "ocr"
 
-SUPPORTED_CONTENT_TYPES = frozenset({
-    "image/jpeg",
-    "image/png",
-    "image/webp",
-    "image/bmp",
-    "image/tiff",
-})
+SUPPORTED_CONTENT_TYPES = frozenset({"image/jpeg", "image/png", "image/webp", "image/bmp", "image/tiff"})
 
 
-@operations.register_operation(
-    OCR_OPERATION,
-    OcrSpec,
-    schema_version=1,
-    processor_version="1",
-    result_version=1,
-)
-def prepare_ocr(asset: Asset, _spec: OcrSpec) -> JsonObject:
+def _resolve_ocr_model(mode: OcrMode, config: OcrConfig) -> ModelRef:
+    match mode:
+        case OcrMode.FAST:
+            return config.fast_model
+        case OcrMode.ACCURACY:
+            return config.accuracy_model
+
+    raise UnsupportedOcrConfigurationError(f"Unsupported mode: {mode}")
+
+
+def prepare_ocr(asset: Asset, spec: OcrSpec, *, config: OcrConfig) -> JsonObject:
     meta = asset.meta
 
     if meta is None:
@@ -34,4 +33,9 @@ def prepare_ocr(asset: Asset, _spec: OcrSpec) -> JsonObject:
     if meta.content_type not in SUPPORTED_CONTENT_TYPES:
         raise UnsupportedOcrInputError(f"Unsupported OCR input: {meta.content_type}")
 
-    return {}
+    model = _resolve_ocr_model(spec.mode, config)
+
+    return OcrExecution(model=model).model_dump(mode="json")
+
+
+__all__ = ["OCR_OPERATION", "prepare_ocr"]

@@ -36,9 +36,13 @@ class ActivityName:
     STAGE_TRANSCRIPT = "media.transcription.stage"
     PUBLISH_TRANSCRIPT = "media.transcription.publish"
 
+    # OCR
+    RECOGNIZE_IMAGE = "media.ocr.recognize_image"
+
 
 class WorkflowName:
     DELETION = "media.asset.deletion"
     EXPIRATION = "media.upload.expiration"
     INGESTION = "media.asset.ingestion"
     TRANSCRIPTION = "media.processing.transcription"
+    OCR = "media.processing.ocr"

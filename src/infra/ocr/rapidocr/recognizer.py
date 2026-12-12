@@ -10,7 +10,11 @@ from rapidocr.utils.output import RapidOCROutput
 from src.application.imaging.dtos import PreparedImage
 from src.application.inference import InferenceResponse, Usage, UsageMetric
 from src.application.ocr.dtos import OcrResult
-from src.application.ocr.exceptions import UnsupportedOcrInputError, UnsupportedOcrLanguageError
+from src.application.ocr.exceptions import (
+    UnsupportedOcrConfigurationError,
+    UnsupportedOcrInputError,
+    UnsupportedOcrLanguageError,
+)
 
 from .builders import map_result
 from .config import RapidOcrConfig
@@ -44,7 +48,16 @@ class RapidOcrRecognizer:
         self._executor = executor
         self._slot = asyncio.Lock()
 
-    async def recognize(self, image: PreparedImage, *, languages: tuple[str, ...]) -> InferenceResponse[OcrResult]:
+    async def recognize(
+        self,
+        image: PreparedImage,
+        *,
+        model: str,
+        languages: tuple[str, ...],
+    ) -> InferenceResponse[OcrResult]:
+        if model != self._config.model_revision:
+            raise UnsupportedOcrConfigurationError(f"RapidOCR model is not loaded: {model}")
+
         _validate_languages(languages)
         _validate_image(image)
 
