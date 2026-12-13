@@ -5,3 +5,5 @@
 - [Стандарты тестирования](development/testing.md) — уровни, структура, style, запуск
 - [Provider Simulator](development/provider-simulator.md) — virtualization AI Tunnel / SpeechKit для e2e и load
 - [Image preparation: Pillow vs pyvips](development/image-preparation.md) — выбор backend для OCR preprocess
+- [Adding processing operations](development/adding-processing-operations.md) — guide для Vision/OCR-подобных операций
+- [OCR release checklist](development/ocr-release-checklist.md) — DoD закрытия OCR

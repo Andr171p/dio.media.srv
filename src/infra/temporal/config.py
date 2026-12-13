@@ -40,3 +40,20 @@ class TranscriptionWorkerConfig(BaseSettings):
         default=timedelta(seconds=60),
         description="Таймаут graceful shutdown worker",
     )
+
+
+class OcrWorkerConfig(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="OCR_WORKER_")
+
+    max_concurrent_activities: PositiveInt = Field(
+        default=8,
+        description="Параллельные Temporal activities на одном OCR worker",
+    )
+    max_concurrent_workflow_tasks: PositiveInt = Field(
+        default=16,
+        description="Параллельные workflow tasks на одном OCR worker",
+    )
+    graceful_shutdown_timeout: timedelta = Field(
+        default=timedelta(seconds=60),
+        description="Таймаут graceful shutdown worker",
+    )

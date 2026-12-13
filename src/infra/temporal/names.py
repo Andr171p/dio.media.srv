@@ -37,7 +37,11 @@ class ActivityName:
     PUBLISH_TRANSCRIPT = "media.transcription.publish"
 
     # OCR
+    RESOLVE_OCR_PROVIDER = "media.ocr.resolve_provider"
     RECOGNIZE_IMAGE = "media.ocr.recognize_image"
+    FINALIZE_OCR = "media.ocr.finalize"
+    STAGE_OCR = "media.ocr.stage"
+    PUBLISH_OCR = "media.ocr.publish"
 
 
 class WorkflowName:

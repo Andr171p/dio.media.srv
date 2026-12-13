@@ -1,13 +1,22 @@
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, PositiveInt, StringConstraints
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, PositiveInt, StringConstraints
 
 from src.application.inference import ModelRef
 from src.application.processing.dtos import ProcessingResult, ProcessingSpec
 
 from .types import OcrMode
 
-LanguageCode = Annotated[str, StringConstraints(strip_whitespace=True, to_lower=True, pattern=r"^[a-z]{2,3}$")]
+
+def _normalize_language_code(code: object) -> object:
+    return code.strip().lower() if isinstance(code, str) else code
+
+
+LanguageCode = Annotated[
+    str,
+    BeforeValidator(_normalize_language_code),
+    StringConstraints(min_length=2, max_length=3, pattern=r"^[a-z]{2,3}$"),
+]
 LanguageCodes = Annotated[tuple[LanguageCode, ...], AfterValidator(lambda languages: tuple(sorted(set(languages))))]
 
 UnitFloat = Annotated[float, Field(ge=0, le=1)]

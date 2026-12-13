@@ -6,10 +6,11 @@ from temporalio.exceptions import WorkflowAlreadyStartedError
 from temporalio.service import RPCError, RPCStatusCode
 
 from .names import WorkflowName
-from .queues import TRANSCRIPTION_TASK_QUEUE
+from .queues import OCR_LOCAL_TASK_QUEUE, TRANSCRIPTION_TASK_QUEUE
 
 WORKFLOW_ROUTES: dict[str, tuple[str, str]] = {
     "transcribe": (WorkflowName.TRANSCRIPTION, TRANSCRIPTION_TASK_QUEUE),
+    "ocr": (WorkflowName.OCR, OCR_LOCAL_TASK_QUEUE),
 }
 
 

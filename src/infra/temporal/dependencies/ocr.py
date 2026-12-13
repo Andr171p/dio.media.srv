@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from ddf.infra.s3 import S3Client, S3Config
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from src.application.ocr.publication import PublicationTransaction
 from src.application.ocr.recognizer import OcrRecognizer
 from src.infra.imaging.vips import PyVipsConfig, PyVipsImagePreparer
 
@@ -35,17 +36,21 @@ async def _build_recognizers(stack: AsyncExitStack) -> Mapping[str, OcrRecognize
     from src.infra.yandex_cloud.ocr import YandexOcrConfig
     from src.infra.yandex_cloud.ocr.sync import YandexOcrRecognizer
 
+    recognizers: dict[str, OcrRecognizer] = {}
+
     rapidocr_config = RapidOcrConfig()
-    executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="rapidocr")
 
-    stack.push_async_callback(asyncio.to_thread, executor.shutdown, wait=True, cancel_futures=True)
-
-    rapidocr_recognizer = await asyncio.to_thread(RapidOcrRecognizer, rapidocr_config, executor=executor)
+    if rapidocr_config.detection_model_path.is_file() and rapidocr_config.recognition_model_path.is_file():
+        executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="rapidocr")
+        stack.push_async_callback(asyncio.to_thread, executor.shutdown, wait=True, cancel_futures=True)
+        recognizers["rapidocr"] = await asyncio.to_thread(RapidOcrRecognizer, rapidocr_config, executor=executor)
+    else:
+        logger.warning("RapidOCR models not found under %s; local OCR provider disabled", rapidocr_config.model_dir)
 
     yandex_ocr_config = YandexOcrConfig()  # type: ignore[call-arg]
-    yandex_ocr_recognizer = YandexOcrRecognizer(yandex_ocr_config)
+    recognizers["yandex_cloud"] = YandexOcrRecognizer(yandex_ocr_config)
 
-    return {"rapidocr": rapidocr_recognizer, "yandex_cloud": yandex_ocr_recognizer}
+    return recognizers
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +72,19 @@ get_ocr_deps: Callable[[], OcrDeps] = runtime.get
 session_factory = make_session_factory(get_ocr_deps)
 
 inference_scope = make_inference_scope(session_factory, publish_usage=log_inference_usage)
+
+
+@asynccontextmanager
+async def publication_scope() -> AsyncIterator[PublicationTransaction]:
+    deps = get_ocr_deps()
+
+    async with session_factory() as session:
+        yield PublicationTransaction(
+            asset_repository=deps.processing.asset_repository(session),
+            job_repository=deps.processing.job_repository(session),
+            outbox=deps.processing.outbox(session),
+            uow=session,
+        )
 
 
 async def build_ocr_deps() -> OcrDeps:
@@ -101,6 +119,7 @@ __all__ = [
     "image_preparer",
     "inference_scope",
     "ocr_deps_scope",
+    "publication_scope",
     "session_factory",
     "storage",
 ]

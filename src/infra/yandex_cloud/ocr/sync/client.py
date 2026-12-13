@@ -8,7 +8,7 @@ import aiohttp
 from pydantic import ValidationError
 
 from src.application.inference.provider_errors import ProviderError, ProviderErrorType
-from src.infra.yandex_cloud.ocr.config import YANDEX_OCR_ENDPOINT, YANDEX_PROVIDER, OcrModel, YandexOcrConfig
+from src.infra.yandex_cloud.ocr.config import YANDEX_PROVIDER, OcrModel, YandexOcrConfig
 from src.infra.yandex_cloud.ocr.dtos import RecognizeTextEnvelope, TextAnnotation, response_adapter
 
 _MIME_TYPES = {"image/png": "PNG", "image/jpeg": "JPEG"}
@@ -158,7 +158,7 @@ class YandexOcrClient:
         }
 
     async def _get_session(self) -> aiohttp.ClientSession:
-        if self._session.closed or self._session is None:
+        if self._session is None or self._session.closed:
 
             async with self._session_lock:
                 if self._session is not None and not self._session.closed:
@@ -224,7 +224,7 @@ class YandexOcrClient:
 
         try:
             async with session.post(
-                YANDEX_OCR_ENDPOINT,
+                self._config.endpoint,
                 json=payload,
                 headers=self._headers,
                 allow_redirects=False,

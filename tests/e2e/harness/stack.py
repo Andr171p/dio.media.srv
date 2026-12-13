@@ -218,6 +218,22 @@ class ManagedStack:
                 f"workers-transcription{suffix}.log",
                 otel_service=f"media-workers-transcription{suffix}",
             )
+        ocr_local_replicas = max(1, int(os.getenv("MEDIA_E2E_OCR_LOCAL_REPLICAS", "1")))
+        for index in range(ocr_local_replicas):
+            suffix = "" if index == 0 else f"-{index + 1}"
+            self._spawn(
+                [sys.executable, "-m", "src.bootstrap.workers", "ocr-local"],
+                f"workers-ocr-local{suffix}.log",
+                otel_service=f"media-workers-ocr-local{suffix}",
+            )
+        ocr_cloud_replicas = max(1, int(os.getenv("MEDIA_E2E_OCR_CLOUD_REPLICAS", "1")))
+        for index in range(ocr_cloud_replicas):
+            suffix = "" if index == 0 else f"-{index + 1}"
+            self._spawn(
+                [sys.executable, "-m", "src.bootstrap.workers", "ocr-cloud"],
+                f"workers-ocr-cloud{suffix}.log",
+                otel_service=f"media-workers-ocr-cloud{suffix}",
+            )
         self._spawn(
             [sys.executable, "-m", "tests.e2e.harness.relay"],
             "relay.log",

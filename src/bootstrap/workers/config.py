@@ -3,7 +3,7 @@ from datetime import timedelta
 from pydantic import Field, PositiveInt
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from src.infra.temporal.config import TranscriptionWorkerConfig
+from src.infra.temporal.config import OcrWorkerConfig, TranscriptionWorkerConfig
 
 
 class ProcessingWorkerConfig(BaseSettings):
@@ -19,4 +19,4 @@ class ProcessingWorkerConfig(BaseSettings):
     )
 
 
-__all__ = ["ProcessingWorkerConfig", "TranscriptionWorkerConfig"]
+__all__ = ["OcrWorkerConfig", "ProcessingWorkerConfig", "TranscriptionWorkerConfig"]

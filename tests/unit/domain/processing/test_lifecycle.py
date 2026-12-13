@@ -40,7 +40,7 @@ def test_running_start_is_no_op() -> None:
 @pytest.mark.unit
 def test_running_complete_becomes_succeeded() -> None:
     job = make_processing_job(status=ProcessingStatus.RUNNING)
-    result = {"value": 1}
+    result = {"code": 1}
     artifacts = (make_asset_ref(),)
 
     changed = job.complete(result=result, artifacts=artifacts, now=NOW)

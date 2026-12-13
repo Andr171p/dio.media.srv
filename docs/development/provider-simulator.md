@@ -1,6 +1,6 @@
 # Provider Simulator (Service Virtualization)
 
-HTTP-сервис в `tests/support/provider_simulator/`, имитирующий контракты **AI Tunnel** и **Yandex SpeechKit**. Используется только в test environment (E2E / Load). Production-код ходит обычными клиентами; меняются лишь endpoints через env.
+HTTP-сервис в `tests/support/provider_simulator/`, имитирующий контракты **AI Tunnel**, **Yandex SpeechKit** и **Yandex OCR**. Используется только в test environment (E2E / Load). Production-код ходит обычными клиентами; меняются лишь endpoints через env.
 
 ## Зачем
 
@@ -30,12 +30,17 @@ SPEECHKIT_STT_URL=http://127.0.0.1:18181
 SPEECHKIT_OPERATIONS_URL=http://127.0.0.1:18181
 SPEECHKIT_API_KEY=e2e-test-key
 SPEECHKIT_FOLDER_ID=e2e-folder
+
+YANDEX_OCR_ENDPOINT=http://127.0.0.1:18181/ocr/v1/recognizeText
+YANDEX_OCR_API_KEY=e2e-test-key
+YANDEX_OCR_FOLDER_ID=e2e-folder
 ```
 
 Пути, которые Media вызывает (фиксированы в адаптерах):
 
 - AI Tunnel: `POST {base}/audio/transcriptions`
 - SpeechKit: `POST {stt}/stt/v3/recognizeFileAsync`, `GET {operations}/operations/{id}`, `GET {stt}/stt/v3/getRecognition?operation_id=`
+- Yandex OCR: `POST {endpoint}` (`/ocr/v1/recognizeText`)
 
 ## Сценарии
 

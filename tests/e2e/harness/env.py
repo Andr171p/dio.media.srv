@@ -76,6 +76,14 @@ def apply_e2e_env(*, providers: ProviderMode | None = None) -> None:
         os.environ.setdefault("TRANSCRIPTION_FAST_MODEL__ID", "whisper-1")
         os.environ.setdefault("TRANSCRIPTION_ACCURATE_MODEL__PROVIDER", "yandex_cloud")
         os.environ.setdefault("TRANSCRIPTION_ACCURATE_MODEL__ID", "general")
+        # OCR e2e без ONNX/платного Yandex: оба режима через HTTP-симулятор.
+        os.environ["YANDEX_OCR_ENDPOINT"] = f"{SIMULATOR_BASE_URL}/ocr/v1/recognizeText"
+        os.environ["YANDEX_OCR_API_KEY"] = E2E_PROVIDER_API_KEY
+        os.environ.setdefault("YANDEX_OCR_FOLDER_ID", "e2e-folder")
+        os.environ.setdefault("OCR_FAST_MODEL__PROVIDER", "yandex_cloud")
+        os.environ.setdefault("OCR_FAST_MODEL__ID", "page")
+        os.environ.setdefault("OCR_ACCURACY_MODEL__PROVIDER", "yandex_cloud")
+        os.environ.setdefault("OCR_ACCURACY_MODEL__ID", "page")
     else:
         # Drop simulator overrides left over from a prior apply in this process.
         for key, production in (
@@ -92,9 +100,9 @@ def apply_e2e_env(*, providers: ProviderMode | None = None) -> None:
         os.environ.setdefault("TRANSCRIPTION_ACCURATE_MODEL__PROVIDER", LIVE_ACCURATE_MODEL_PROVIDER)
         os.environ.setdefault("TRANSCRIPTION_ACCURATE_MODEL__ID", LIVE_ACCURATE_MODEL_ID)
 
-    # Accept transcribe jobs in API.
+    # Accept processing jobs in API.
     os.environ["PROCESSING_ENABLED"] = "true"
-    os.environ["PROCESSING_ENABLED_OPERATIONS"] = '["transcribe"]'
+    os.environ["PROCESSING_ENABLED_OPERATIONS"] = '["transcribe","ocr"]'
 
     # Silero VAD ONNX (committed under tests/resources; override via env if needed).
     default_vad = ROOT / "tests" / "resources" / "models" / "silero_vad.onnx"

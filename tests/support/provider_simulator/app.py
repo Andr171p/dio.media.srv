@@ -5,13 +5,14 @@ from __future__ import annotations
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
 
-from . import aitunnel, speechkit
+from . import aitunnel, ocr, speechkit
 from .scenarios import LatencyProfile, ProviderScenario
 from .state import STATE
 
 app = FastAPI(title="Media Provider Simulator", version="1.0.0")
 app.include_router(aitunnel.router)
 app.include_router(speechkit.router)
+app.include_router(ocr.router)
 
 
 class ScenarioRequest(BaseModel):

@@ -23,6 +23,8 @@ class YandexOcrConfig(BaseSettings):
     api_key: SecretStr
     folder_id: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
+    endpoint: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] = YANDEX_OCR_ENDPOINT
+
     connect_timeout: PositiveSeconds = 5.0
     socket_connect_timeout: PositiveSeconds = 5.0
     read_timeout: PositiveSeconds = 30.0
