@@ -59,6 +59,13 @@ class YandexOcrRecognizer:
         self._config = config
         self._client = YandexOcrClient(config)
 
+    def validate(self, image: PreparedImage, *, model: str, languages: tuple[str, ...]) -> None:
+        if model not in SUPPORTED_MODELS:
+            raise UnsupportedOcrConfigurationError(f"Unsupported Yandex OCR model: {model}")
+
+        _validate_languages(languages)
+        _validate_image(image, self._config)
+
     async def recognize(
         self,
         image: PreparedImage,
@@ -66,11 +73,7 @@ class YandexOcrRecognizer:
         model: str,
         languages: tuple[str, ...],
     ) -> InferenceResponse[OcrResult]:
-        if model not in SUPPORTED_MODELS:
-            raise UnsupportedOcrConfigurationError(f"Unsupported Yandex OCR model: {model}")
-
-        _validate_languages(languages)
-        _validate_image(image, self._config)
+        self.validate(image, model=model, languages=languages)
 
         annotation, request_id = await self._client.recognize(
             image.content,

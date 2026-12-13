@@ -41,10 +41,13 @@ class InferenceRevisionConflictError(ApplicationError):
 
 
 class InferenceRecoveryRequiredError(ApplicationError):
-    status_code = ...
-    error_code = ...
+    status_code = HTTPStatus.CONFLICT
+    error_code = "inference_recovery_required"
 
-    def __init__(self, call_id: UUID) -> None: ...
+    def __init__(self, call_id: UUID) -> None:
+        self.call_id = call_id
+        msg = f"Recovery required for inference call {call_id}"
+        super().__init__(msg)
 
 
 class InferenceCallFailedError(ApplicationError):

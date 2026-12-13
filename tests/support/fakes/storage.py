@@ -3,6 +3,8 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from ddf.application.exceptions import NotFoundError
+
 
 class FakeObjectStorage:
     """In-memory object storage with conditional upload semantics."""
@@ -38,12 +40,25 @@ class FakeObjectStorage:
     async def exists(self, key: str) -> bool:
         return key in self.objects
 
-    async def read_bytes(self, key: str, *, max_bytes: int | None = None) -> bytes:
+    async def download_stream(
+        self,
+        storage_key: str,
+        chunk_size: int = 1024,
+        *,
+        version_id: str | None = None,
+    ) -> AsyncIterator[bytes]:
+        del chunk_size, version_id
         self.download_calls += 1
         if self.fail_download_once:
             self.fail_download_once = False
             raise ConnectionError("Download failed")
-        data = self.objects[key]
+        if storage_key not in self.objects:
+            raise NotFoundError(f"Object with key {storage_key!r} not found")
+        yield self.objects[storage_key]
+
+    async def read_bytes(self, key: str, *, max_bytes: int | None = None) -> bytes:
+        chunks = [chunk async for chunk in self.download_stream(key)]
+        data = b"".join(chunks)
         if max_bytes is not None and len(data) > max_bytes:
             raise ValueError("Object exceeds size limit")
         return data
