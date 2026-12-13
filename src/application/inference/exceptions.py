@@ -45,3 +45,33 @@ class InferenceRecoveryRequiredError(ApplicationError):
     error_code = ...
 
     def __init__(self, call_id: UUID) -> None: ...
+
+
+class InferenceCallFailedError(ApplicationError):
+    status_code = HTTPStatus.CONFLICT
+    error_code = "inference_call_failed"
+
+    def __init__(self, call_id: UUID) -> None:
+        self.call_id = call_id
+        msg = f"Inference call {call_id} has failed"
+        super().__init__(msg)
+
+
+class InferenceResultUnavailableError(ApplicationError):
+    status_code = HTTPStatus.CONFLICT
+    error_code = "inference_result_unavailable"
+
+    def __init__(self, call_id: UUID) -> None:
+        self.call_id = call_id
+        msg = f"Result of inference call {call_id} is unavailable"
+        super().__init__(msg)
+
+
+class InferenceResultTooLargeError(ApplicationError):
+    status_code = HTTPStatus.REQUEST_ENTITY_TOO_LARGE
+    error_code = "inference_result_too_large"
+
+    def __init__(self, call_id: UUID) -> None:
+        self.call_id = call_id
+        msg = f"Result of inference call {call_id} exceeds size limit"
+        super().__init__(msg)

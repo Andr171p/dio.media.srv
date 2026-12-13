@@ -1,11 +1,8 @@
 from typing import Annotated
 
-from dataclasses import dataclass
-from uuid import UUID
-
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, PositiveInt, StringConstraints
 
-from src.application.inference import ModelRef, Usage
+from src.application.inference import ModelRef
 from src.application.processing.dtos import ProcessingResult, ProcessingSpec
 
 from .types import OcrMode
@@ -51,26 +48,3 @@ class OcrExecution(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     model: ModelRef
-
-
-class OcrRecoveryEnvelope(BaseModel):
-    """Нормализованный JSON для хранения результата OCR в S3."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    job_id: UUID
-    call_id: UUID
-
-    source_key: str
-
-    result: OcrResult
-
-    usage: Usage | None = None
-    model: str | None = None
-    provider_request_id: str | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class RecognitionTarget:
-    source_key: str
-    source_version_id: str | None = None

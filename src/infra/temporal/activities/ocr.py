@@ -5,7 +5,7 @@ from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
 from src.application.ocr import commands
-from src.application.ocr.dtos import OcrExecution, RecognitionTarget
+from src.application.ocr.dtos import OcrExecution
 from src.application.ocr.recognizer import OcrRecognizer
 from src.infra.temporal.activities.utils import heartbeat_every
 from src.infra.temporal.dependencies.ocr import get_ocr_deps, image_preparer, inference_scope, session_factory, storage
@@ -41,6 +41,8 @@ def _resolve_recognizer(provider: str) -> OcrRecognizer:
 
 @activity.defn(name=ActivityName.RECOGNIZE_IMAGE)
 async def recognize_image(job_id: UUID, attempt: int = 1) -> UUID:
+    deps = get_ocr_deps()
+
     async with heartbeat_every():
         job = await _load_job(job_id)
         blob = await _load_source(job)
@@ -49,15 +51,17 @@ async def recognize_image(job_id: UUID, attempt: int = 1) -> UUID:
 
         recognizer = _resolve_recognizer(execution.model.provider)
 
-        target = RecognitionTarget(source_key=blob.key, source_version_id=blob.version_id)
-
         with handle_provider_errors():
-            return await commands.recognize_image(
+            result = await commands.recognize_image(
                 job,
-                target,
-                attempt=attempt,
-                storage=storage,
+                source_key=blob.key,
+                source_version_id=blob.version_id,
                 recognizer=recognizer,
                 preparer=image_preparer,
+                storage=storage,
                 scope=inference_scope,
+                max_source_bytes=deps.processing.config.max_source_size_bytes,
+                attempt=attempt,
             )
+
+        return result.call_id

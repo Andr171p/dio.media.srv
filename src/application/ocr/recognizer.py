@@ -7,6 +7,14 @@ from .dtos import OcrResult
 
 
 class OcrRecognizer(Protocol):
+    def validate(
+        self,
+        image: PreparedImage,
+        *,
+        model: str,
+        languages: tuple[str, ...],
+    ) -> None: ...
+
     async def recognize(
         self,
         image: PreparedImage,

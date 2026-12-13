@@ -1,190 +1,69 @@
-from uuid import UUID
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from functools import partial
 
-from ddf.application.storage import ObjectStorage, local_object, read_bytes
+from ddf.application.storage import ObjectStorage, read_bytes
 
+from src.application.imaging.dtos import PreparedImage
 from src.application.imaging.preparation import ImagePreparer
-from src.application.inference import InferenceCall, InferenceScope, InferenceStatus, commands
-from src.application.inference.keys import build_inference_result_key
-from src.application.inference.provider_errors import ProviderError, ProviderErrorType
+from src.application.inference import InferenceResultRef, InferenceScope, InferenceTarget, StoredInferenceResponse
+from src.application.inference.execution import execute_direct_inference
+from src.application.inference.recovery import InferenceEnvelopeStore
 from src.application.processing.exceptions import ProcessingNotRunningError
 from src.domain.processing import ProcessingJob, ProcessingStatus
 
-from .dtos import OcrExecution, OcrRecoveryEnvelope, OcrSpec, RecognitionTarget
-from .exceptions import (
-    OcrInferenceRecoveryRequiredError,
-    UnsupportedOcrConfigurationError,
-    UnsupportedOcrInputError,
-    UnsupportedOcrLanguageError,
-)
+from .dtos import OcrExecution, OcrResult, OcrSpec
 from .recognizer import OcrRecognizer
-
-OCR_INFERENCE_STEP = "recognize"
-
-
-async def _complete_inference(
-    call_id: UUID,
-    *,
-    result_key: str,
-    envelope: OcrRecoveryEnvelope,
-    scope: InferenceScope,
-) -> None:
-    async with scope() as tx:
-        await commands.complete_inference_call(
-            call_id,
-            result_key=result_key,
-            provider_request_id=envelope.provider_request_id,
-            usage=envelope.usage,
-            repository=tx.repository,
-            publish_usage=tx.publish_usage,
-            uow=tx.uow,
-        )
-
-
-async def _fail_inference(call_id: UUID, *, failure_code: str, scope: InferenceScope) -> None:
-    async with scope() as tx:
-        await commands.fail_inference_call(
-            call_id,
-            failure_code=failure_code,
-            repository=tx.repository,
-            publish_usage=tx.publish_usage,
-            uow=tx.uow,
-        )
-
-
-async def _mark_inference_unknown(call_id: UUID, *, scope: InferenceScope) -> None:
-    async with scope() as tx:
-        await commands.mark_inference_unknown(
-            call_id,
-            repository=tx.repository,
-            publish_usage=tx.publish_usage,
-            uow=tx.uow,
-        )
-
-
-async def _handle_provider_failure(call_id: UUID, error: ProviderError, *, scope: InferenceScope) -> None:
-    match error.error_type:
-        case ProviderErrorType.UNKNOWN | ProviderErrorType.INVALID_RESPONSE:
-            await _mark_inference_unknown(call_id, scope=scope)
-
-        case ProviderErrorType.REJECTED | ProviderErrorType.UNAVAILABLE | ProviderErrorType.OPERATION_FAILED:
-            await _fail_inference(call_id, failure_code=error.code or error.error_type.value, scope=scope)
-
-
-async def _read_envelope(storage: ObjectStorage, key: str) -> OcrRecoveryEnvelope | None:
-    """Чтение сохранённого результата OCR."""
-
-    # noinspection PyBroadException
-    try:
-        data = await read_bytes(storage, key)
-    except Exception:
-        return None
-
-    return OcrRecoveryEnvelope.model_validate_json(data)
-
-
-def _validate_recovery_envelope(call: InferenceCall, envelope: OcrRecoveryEnvelope) -> None:
-    if envelope.job_id != call.job_id or envelope.call_id != call.id or envelope.model != call.model:
-        raise OcrInferenceRecoveryRequiredError("Recovery envelope does not match inference call")
-
-
-async def _recover_inference(
-    call: InferenceCall,
-    *,
-    result_key: str,
-    storage: ObjectStorage,
-    scope: InferenceScope,
-) -> UUID:
-    if call.status == InferenceStatus.SUCCEEDED:
-        if call.result_key != result_key:
-            raise OcrInferenceRecoveryRequiredError("Unexpected inference result key")
-
-        return call.id
-
-    if call.status == InferenceStatus.FAILED:
-        raise OcrInferenceRecoveryRequiredError("Inference attempt has already failed")
-
-    envelope = await _read_envelope(storage, result_key)
-    # _validate_recovery_envelope(call, envelope)
-
-    if call.status != InferenceStatus.RUNNING:
-        raise OcrInferenceRecoveryRequiredError("Inference state requires reconciliation")
-
-    await _complete_inference(call.id, result_key=result_key, envelope=envelope, scope=scope)
-
-    return call.id
 
 
 async def recognize_image(
     job: ProcessingJob,
-    target: RecognitionTarget,
     *,
-    storage: ObjectStorage,
-    preparer: ImagePreparer,
+    source_key: str,
+    source_version_id: str | None,
     recognizer: OcrRecognizer,
+    preparer: ImagePreparer,
+    storage: ObjectStorage,
     scope: InferenceScope,
+    max_source_bytes: int,
     attempt: int = 1,
-) -> UUID:
-    """Подготовка изображения, резервирование ```InferenceCall``,
-    распознавание, recovery checkpoint, завершение ``InferenceCall``.
-    """
-
-    if job.status != ProcessingStatus.RUNNING:
-        raise ProcessingNotRunningError(job.id)
-
+) -> InferenceResultRef:
     spec = OcrSpec.model_validate(job.spec)
     execution = OcrExecution.model_validate(job.execution)
 
-    async with local_object(storage, target.source_key, version_id=target.source_version_id) as image:
-        content = image.read_bytes()
-        prepared = await preparer.prepare(content)
+    target = InferenceTarget(
+        job_id=job.id,
+        step="recognize",
+        model=execution.model,
+        source_key=source_key,
+        attempt=attempt,
+    )
+
+    envelope_store = InferenceEnvelopeStore[OcrResult](
+        storage=storage,
+        envelope_type=StoredInferenceResponse[OcrResult],
+    )
+
+    @asynccontextmanager
+    async def prepare() -> AsyncIterator[PreparedImage]:
+        if job.status != ProcessingStatus.RUNNING:
+            raise ProcessingNotRunningError(job.id)
+
+        content = await read_bytes(storage, source_key, version_id=source_version_id, max_bytes=max_source_bytes)
+        image = await preparer.prepare(content)
         del content
 
-        async with scope() as tx:
-            reservation = await commands.reserve_inference_call(
-                job.id,
-                OCR_INFERENCE_STEP,
-                execution.model,
-                attempt=attempt,
-                repository=tx.repository,
-                publish_usage=tx.publish_usage,
-                uow=tx.uow,
-            )
+        recognizer.validate(image, model=execution.model.id, languages=spec.languages)
 
-        call = reservation.call
-        result_key = build_inference_result_key(job.id, call.id)
+        yield image
 
-        if not reservation.acquired:
-            return await _recover_inference(call, result_key=result_key, storage=storage, scope=scope)
-
-        try:
-            response = await recognizer.recognize(prepared, model=execution.model.id, languages=spec.languages)
-
-        except ProviderError as exc:
-            await _handle_provider_failure(call.id, exc, scope=scope)
-            raise
-
-        except (UnsupportedOcrInputError, UnsupportedOcrLanguageError, UnsupportedOcrConfigurationError) as exc:
-            await _fail_inference(call.id, failure_code=exc.error_code, scope=scope)
-            raise
-
-    envelope = OcrRecoveryEnvelope(
-        job_id=job.id,
-        call_id=call.id,
-        source_key=target.source_key,
-        model=execution.model.id,
-        provider_request_id=response.provider_request_id,
-        usage=response.usage,
-        result=response.result,
+    return await execute_direct_inference(
+        target,
+        prepare=prepare,
+        invoke=partial(recognizer.recognize, model=execution.model.id, languages=spec.languages),
+        envelope_store=envelope_store,
+        scope=scope,
     )
-    await storage.upload_if_absent(
-        envelope.model_dump_json(by_alias=True).encode("utf-8"),
-        result_key,
-        "application/json",
-    )
-
-    await _complete_inference(call.id, result_key=result_key, envelope=envelope, scope=scope)
-
-    return call.id
 
 
 __all__ = ["recognize_image"]

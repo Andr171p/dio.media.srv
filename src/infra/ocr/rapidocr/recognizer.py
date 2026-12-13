@@ -48,6 +48,19 @@ class RapidOcrRecognizer:
         self._executor = executor
         self._slot = asyncio.Lock()
 
+    def validate(
+        self,
+        image: PreparedImage,
+        *,
+        model: str,
+        languages: tuple[str, ...],
+    ) -> None:
+        if model != self._config.model_revision:
+            raise UnsupportedOcrConfigurationError(f"RapidOCR model is not loaded: {model}")
+
+        _validate_languages(languages)
+        _validate_image(image)
+
     async def recognize(
         self,
         image: PreparedImage,

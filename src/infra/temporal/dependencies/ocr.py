@@ -94,3 +94,13 @@ async def build_ocr_deps() -> OcrDeps:
 async def ocr_deps_scope() -> AsyncIterator[OcrDeps]:
     async with runtime.scope(build_ocr_deps) as deps:
         yield deps
+
+
+__all__ = [
+    "get_ocr_deps",
+    "image_preparer",
+    "inference_scope",
+    "ocr_deps_scope",
+    "session_factory",
+    "storage",
+]

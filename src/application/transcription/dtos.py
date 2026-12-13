@@ -6,7 +6,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt
 
 from src.application.audio import AudioChunk
-from src.application.inference import Usage
+from src.application.inference import StoredInferenceResponse, Usage
 from src.application.processing.dtos import ProcessingResult, ProcessingSpec
 
 from .types import RecognitionMode, TranscriptionProfile
@@ -90,21 +90,15 @@ class Transcript(BaseModel):
         return len(speakers) if speakers else None
 
 
-class StoredRecognitionResponse(BaseModel):
+class StoredRecognitionResponse(StoredInferenceResponse[Transcript]):
     """Нормализованный JSON для хранения результата распознавания в S3."""
 
-    model_config = ConfigDict(frozen=True, extra="forbid")
+    result: Transcript = Field(alias="transcript")
 
-    call_id: UUID
-    job_id: UUID
-
-    source_key: str
-
-    transcript: Transcript
-
-    usage: Usage | None = None
-    model: str | None = None
-    provider_request_id: str | None = None
+    @property
+    def transcript(self) -> Transcript:
+        """Для совместимости со старым контрактом."""
+        return self.result
 
 
 @dataclass(frozen=True, slots=True)

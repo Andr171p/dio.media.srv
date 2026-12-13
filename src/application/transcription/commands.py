@@ -25,32 +25,25 @@
 """
 
 import logging
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
+from contextlib import asynccontextmanager
+from pathlib import Path
 from uuid import UUID
 
-from ddf.application.exceptions import NotFoundError
 from ddf.application.storage import ObjectStorage, local_object, read_bytes
 
 from src.application.audio import AudioChunk
 from src.application.inference import (
-    InferenceCall,
-    InferenceReservation,
     InferenceResponse,
     InferenceScope,
     InferenceStatus,
-    ModelRef,
+    InferenceTarget,
+    tracking,
 )
-from src.application.inference.commands import (
-    complete_inference_call,
-    fail_inference_call,
-    mark_inference_unknown,
-    record_inference_usage,
-    register_provider_request,
-    reserve_inference_call,
-)
-from src.application.inference.exceptions import InferenceCallConflictError, InferenceRecoveryRequiredError
-from src.application.inference.keys import build_inference_result_key
-from src.application.inference.provider_errors import ProviderError, ProviderErrorType
+from src.application.inference.exceptions import InferenceCallConflictError
+from src.application.inference.execution import execute_direct_inference
+from src.application.inference.provider_errors import ProviderError
+from src.application.inference.recovery import InferenceEnvelopeStore
 from src.application.processing.exceptions import ProcessingNotRunningError
 from src.domain.processing import ProcessingJob, ProcessingStatus
 
@@ -62,7 +55,7 @@ from .dtos import (
     Transcript,
     TranscriptionSpec,
 )
-from .exceptions import RecognitionFailedError, RecognitionResultUnavailableError
+from .exceptions import RecognitionResultUnavailableError
 from .merging import merge_chunk_transcripts, validate_chunks
 from .recognizer import AsyncSpeechRecognizer, SpeechRecognizer
 from .routing import TranscriptionRoute, build_recognition_spec
@@ -74,236 +67,13 @@ def _recognition_step(target: RecognitionTarget) -> str:
     return f"transcribe:{target.chunk.index:06d}"
 
 
-async def _find_call(job: ProcessingJob, target: RecognitionTarget, *, scope: InferenceScope) -> InferenceCall | None:
-    async with scope() as tx:
-        return await tx.repository.find(job_id=job.id, step=_recognition_step(target), attempt=1)
-
-
-async def _get_call(call_id: UUID, *, scope: InferenceScope) -> InferenceCall:
-    async with scope() as tx:
-        if (call := await tx.repository.get(call_id)) is None:
-            raise NotFoundError(f"Inference call with ID {call_id} not found.")
-
-        return call
-
-
-async def _reserve_call(
-    job: ProcessingJob,
-    target: RecognitionTarget,
-    model: ModelRef,
-    *,
-    scope: InferenceScope,
-) -> InferenceReservation:
-    if job.status != ProcessingStatus.RUNNING:
-        raise ProcessingNotRunningError(job.id)
-
-    async with scope() as tx:
-        return await reserve_inference_call(
-            job.id,
-            _recognition_step(target),
-            model,
-            attempt=1,
-            repository=tx.repository,
-            publish_usage=tx.publish_usage,
-            uow=tx.uow,
-        )
-
-
-def _validate_call(call: InferenceCall, job: ProcessingJob, target: RecognitionTarget, model: ModelRef) -> None:
-    if call.job_id != job.id:
-        raise InferenceCallConflictError(call.id, "job_id")
-
-    if call.step != _recognition_step(target):
-        raise InferenceCallConflictError(call.id, "step")
-
-    if call.provider != model.provider or call.model != model.id:
-        raise InferenceCallConflictError(call.id, "model")
-
-
-def _require_request_id(call: InferenceCall) -> str:
-    if call.status == InferenceStatus.FAILED:
-        raise RecognitionFailedError(call.id)
-
-    if call.provider_request_id is None:
-        raise InferenceRecoveryRequiredError(call.id)
-
-    return call.provider_request_id
-
-
-async def _read_response(storage: ObjectStorage, key: str) -> StoredRecognitionResponse | None:
-    """Чтение сохранённого ответа."""
-
-    # noinspection PyBroadException
-    try:
-        data = await read_bytes(storage, key)
-    except Exception:
-        return None
-
-    return StoredRecognitionResponse.model_validate_json(data)
-
-
-async def _complete_response(
-    call: InferenceCall,
-    target: RecognitionTarget,
-    stored: StoredRecognitionResponse,
-    *,
-    object_key: str,
-    scope: InferenceScope,
-) -> RecognitionResultRef:
-    """Завершение сохранённого результата."""
-
-    if stored.call_id != call.id or stored.job_id != call.job_id or stored.source_key != target.object_key:
-        raise InferenceCallConflictError(call.id, "stored_response")
-
-    async with scope() as tx:
-        await complete_inference_call(
-            call.id,
-            object_key,
-            actual_model=stored.model,
-            provider_request_id=stored.provider_request_id,
-            usage=stored.usage,
-            repository=tx.repository,
-            publish_usage=tx.publish_usage,
-            uow=tx.uow,
-        )
-
-    return RecognitionResultRef(chunk_index=target.chunk.index, call_id=call.id, object_key=object_key)
-
-
-async def _persist_response(
-    call: InferenceCall,
-    target: RecognitionTarget,
-    response: InferenceResponse[Transcript],
-    *,
-    storage: ObjectStorage,
-    scope: InferenceScope,
-) -> RecognitionResultRef:
-    """Сохранение полученного ответа.
-
-    Если PostgreSQL временно недоступен, результат и ``Usage`` уже сохранены в S3.
-    Если S3 недоступен, выполняем best-effort фиксацию Usage отдельно.
-    """
-
-    if (
-        call.provider_request_id is not None
-        and response.provider_request_id is not None
-        and call.provider_request_id != response.provider_request_id
-    ):
-        raise InferenceCallConflictError(call.id, "provider_request_id")
-
-    key = build_inference_result_key(call.job_id, call.id)
-
-    stored = StoredRecognitionResponse(
-        call_id=call.id,
-        job_id=call.job_id,
+def _inference_target(job: ProcessingJob, target: RecognitionTarget, route: TranscriptionRoute) -> InferenceTarget:
+    return InferenceTarget(
+        job_id=job.id,
+        step=_recognition_step(target),
+        model=route.model,
         source_key=target.object_key,
-        transcript=response.result,
-        usage=response.usage,
-        model=response.model,
-        provider_request_id=response.provider_request_id or call.provider_request_id,
     )
-
-    try:
-        created = await storage.upload_if_absent(
-            stored.model_dump_json().encode("utf-8"),
-            key,
-            "application/json",
-        )
-
-        if not created:
-            if (existing := await _read_response(storage, key)) is None:
-                raise RecognitionResultUnavailableError(call.id)
-
-            if existing != stored:
-                raise InferenceCallConflictError(call.id, "stored_response")
-
-            stored = existing
-
-    except Exception:
-        # Inference уже произошёл. Даже при недоступности
-        # storage стараемся сохранить известное потребление.
-        if response.usage is not None:
-            # noinspection PyBroadException
-            try:
-                async with scope() as tx:
-                    await record_inference_usage(
-                        call.id,
-                        response.usage,
-                        repository=tx.repository,
-                        publish_usage=tx.publish_usage,
-                        uow=tx.uow,
-                    )
-            except Exception:
-                logger.warning("Failed to persist inference usage", extra={"call_id": str(call.id)})
-
-        raise
-
-    return await _complete_response(call, target, stored, object_key=key, scope=scope)
-
-
-async def _restore_response(
-    call: InferenceCall,
-    target: RecognitionTarget,
-    *,
-    storage: ObjectStorage,
-    scope: InferenceScope,
-) -> RecognitionResultRef | None:
-    if call.status == InferenceStatus.FAILED:
-        raise RecognitionFailedError(call.id)
-
-    key = call.result_key or build_inference_result_key(call.job_id, call.id)
-
-    if (stored := await _read_response(storage, key)) is None:
-        if call.status == InferenceStatus.SUCCEEDED:
-            raise RecognitionResultUnavailableError(call.id)
-
-        return None
-
-    return await _complete_response(call, target, stored, object_key=key, scope=scope)
-
-
-async def _handle_submission_error(
-    call: InferenceCall,
-    error: ProviderError,
-    *,
-    direct: bool,
-    scope: InferenceScope,
-) -> None:
-    """Обработка ошибок отправки."""
-
-    if direct and error.request_id is not None:
-        async with scope() as tx:
-            await register_provider_request(
-                call.id,
-                error.request_id,
-                repository=tx.repository,
-                publish_usage=tx.publish_usage,
-                uow=tx.uow,
-            )
-
-    async with scope() as tx:
-        if error.error_type in {ProviderErrorType.REJECTED, ProviderErrorType.OPERATION_FAILED}:
-            await fail_inference_call(
-                call.id,
-                str(error.code or error.error_type.value),
-                repository=tx.repository,
-                publish_usage=tx.publish_usage,
-                uow=tx.uow,
-            )
-
-        else:
-            await mark_inference_unknown(call.id, repository=tx.repository, publish_usage=tx.publish_usage, uow=tx.uow)
-
-
-async def _fail_recognition(call: InferenceCall, error: ProviderError, *, scope: InferenceScope) -> None:
-    async with scope() as tx:
-        await fail_inference_call(
-            call.id,
-            str(error.code or error.error_type.value),
-            repository=tx.repository,
-            publish_usage=tx.publish_usage,
-            uow=tx.uow,
-        )
 
 
 async def recognize_audio(
@@ -320,41 +90,32 @@ async def recognize_audio(
     spec = TranscriptionSpec.model_validate(job.spec)
     spec = build_recognition_spec(spec, route)
 
-    if (call := await _find_call(job, target, scope=scope)) is not None:
-        _validate_call(call, job, target, route.model)
+    inference_target = _inference_target(job, target, route)
 
-        restored = await _restore_response(call, target, storage=storage, scope=scope)
+    envelope_store = InferenceEnvelopeStore[Transcript](storage, envelope_type=StoredRecognitionResponse)
 
-        if restored is not None:
-            return restored
+    @asynccontextmanager
+    async def prepare() -> AsyncIterator[Path]:
+        if job.status != ProcessingStatus.RUNNING:
+            raise ProcessingNotRunningError(job.id)
 
-        raise InferenceRecoveryRequiredError(call.id)
+        recognizer.validate(spec, model=route.model.id)
 
-    recognizer.validate(spec, model=route.model.id)
+        async with local_object(storage, target.object_key) as audio:
+            yield audio
 
-    async with local_object(storage, target.object_key) as audio:
-        reservation = await _reserve_call(job, target, route.model, scope=scope)
+    async def invoke(audio: Path) -> InferenceResponse[Transcript]:
+        return await recognizer.recognize(audio, spec, model=route.model.id, duration_ms=target.duration_ms)
 
-        call = reservation.call
+    result = await execute_direct_inference(
+        inference_target,
+        prepare=prepare,
+        invoke=invoke,
+        envelope_store=envelope_store,
+        scope=scope,
+    )
 
-        if not reservation.acquired:
-            _validate_call(call, job, target, route.model)
-
-            restored = await _restore_response(call, target, storage=storage, scope=scope)
-
-            if restored is not None:
-                return restored
-
-            raise InferenceRecoveryRequiredError(call.id)
-
-        try:
-            response = await recognizer.recognize(audio, spec, model=route.model.id, duration_ms=target.duration_ms)
-
-        except ProviderError as error:
-            await _handle_submission_error(call, error, direct=True, scope=scope)
-            raise
-
-    return await _persist_response(call, target, response, storage=storage, scope=scope)
+    return RecognitionResultRef(chunk_index=target.chunk.index, call_id=result.call_id, object_key=result.object_key)
 
 
 async def submit_recognition(
@@ -371,39 +132,38 @@ async def submit_recognition(
     spec = TranscriptionSpec.model_validate(job.spec)
     spec = build_recognition_spec(spec, route)
 
-    if (call := await _find_call(job, target, scope=scope)) is not None:
-        _validate_call(call, job, target, route.model)
-        _require_request_id(call)
+    invocation = _inference_target(job, target, route)
+
+    if (call := await tracking.find_call(invocation, scope=scope)) is not None:
+        tracking.validate_call(call, invocation)
+        tracking.require_request_id(call)
 
         return call.id
+
+    if job.status != ProcessingStatus.RUNNING:
+        raise ProcessingNotRunningError(job.id)
 
     recognizer.validate(spec, model=route.model.id)
 
     async with local_object(storage, target.object_key) as audio:
-        reservation = await _reserve_call(job, target, route.model, scope=scope)
+        reservation = await tracking.reserve_call(invocation, scope=scope)
 
         call = reservation.call
 
-        if not reservation.acquired:
-            _validate_call(call, job, target, route.model)
-            _require_request_id(call)
+        tracking.validate_call(call, invocation)
 
+        if not reservation.acquired:
+            tracking.require_request_id(call)
             return call.id
 
         try:
             request_id = await recognizer.submit(audio, spec, model=route.model.id)
+
         except ProviderError as error:
-            await _handle_submission_error(call, error, direct=False, scope=scope)
+            await tracking.handle_submission_error(call, error, direct=False, scope=scope)
             raise
 
-        async with scope() as tx:
-            await register_provider_request(
-                call.id,
-                request_id,
-                repository=tx.repository,
-                publish_usage=tx.publish_usage,
-                uow=tx.uow,
-            )
+        await tracking.register_request(call.id, request_id, scope=scope)
 
     return call.id
 
@@ -411,19 +171,17 @@ async def submit_recognition(
 async def check_recognition(call_id: UUID, *, recognizer: AsyncSpeechRecognizer, scope: InferenceScope) -> bool:
     """Проверяет состояние внешней операции."""
 
-    call = await _get_call(call_id, scope=scope)
+    call = await tracking.get_call(call_id, scope=scope)
 
     if call.status == InferenceStatus.SUCCEEDED:
         return True
 
-    request_id = _require_request_id(call)
+    request_id = tracking.require_request_id(call)
 
     try:
         return await recognizer.is_ready(request_id)
     except ProviderError as error:
-        if error.error_type == ProviderErrorType.OPERATION_FAILED:
-            await _fail_recognition(call, error, scope=scope)
-
+        await tracking.handle_operation_error(call, error, scope=scope)
         raise
 
 
@@ -438,32 +196,32 @@ async def collect_recognition(
 ) -> RecognitionResultRef:
     """Получает и сохраняет результат внешней операции."""
 
-    call = await _get_call(call_id, scope=scope)
+    call = await tracking.get_call(call_id, scope=scope)
 
     route = TranscriptionRoute.model_validate(job.execution)
+    invocation = _inference_target(job, target, route)
 
-    _validate_call(call, job, target, route.model)
+    envelope_store = InferenceEnvelopeStore[Transcript](storage, envelope_type=StoredRecognitionResponse)
 
-    restored = await _restore_response(call, target, storage=storage, scope=scope)
+    if (restored := await envelope_store.restore(call, invocation, scope=scope)) is None:
+        request_id = tracking.require_request_id(call)
 
-    if restored is not None:
-        return restored
+        spec = build_recognition_spec(TranscriptionSpec.model_validate(job.spec), route)
 
-    request_id = _require_request_id(call)
+        try:
+            response = await recognizer.get_result(request_id, spec, duration_ms=target.duration_ms)
 
-    spec = TranscriptionSpec.model_validate(job.spec)
-    spec = build_recognition_spec(spec, route)
+        except ProviderError as error:
+            await tracking.handle_operation_error(call, error, scope=scope)
+            raise
 
-    try:
-        response = await recognizer.get_result(request_id, spec, duration_ms=target.duration_ms)
+        restored = await envelope_store.persist(call, invocation, response, scope=scope)
 
-    except ProviderError as error:
-        if error.error_type == ProviderErrorType.OPERATION_FAILED:
-            await _fail_recognition(call, error, scope=scope)
-
-        raise
-
-    return await _persist_response(call, target, response, storage=storage, scope=scope)
+    return RecognitionResultRef(
+        chunk_index=target.chunk.index,
+        call_id=restored.call_id,
+        object_key=restored.object_key,
+    )
 
 
 async def merge_transcripts(
@@ -476,6 +234,7 @@ async def merge_transcripts(
     """Объединяет результаты распознавания чанков."""
 
     spec = TranscriptionSpec.model_validate(job.spec)
+    envelope_store = InferenceEnvelopeStore[Transcript](storage, envelope_type=StoredRecognitionResponse)
 
     targets = sorted(prepared.targets, key=lambda target: target.chunk.index)
 
@@ -492,7 +251,7 @@ async def merge_transcripts(
     for target in targets:
         result = by_index[target.chunk.index]
 
-        if (stored := await _read_response(storage, result.object_key)) is None:
+        if (stored := await envelope_store.read(result.object_key, call_id=result.call_id)) is None:
             raise RecognitionResultUnavailableError(result.call_id)
 
         if stored.call_id != result.call_id or stored.job_id != job.id or stored.source_key != target.object_key:
