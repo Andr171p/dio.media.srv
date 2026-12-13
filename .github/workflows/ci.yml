@@ -21,9 +21,11 @@ jobs:
     with:
       component: media
       python-version: '3.14'
-      test-suites: '["unit", "integration"]'
+      test-suites: '["unit", "integration", "contracts", "temporal"]'
       test-hooks-directory: .github/ci
-      check-dependencies: '{"unit":{"groups":"test imaging ocr"},"integration":{"groups":"test"}}'
+      check-dependencies: >-
+        {"unit":{"groups":"test imaging ocr"},"integration":{"groups":"test"},
+        "contracts":{"groups":"test"},"temporal":{"groups":"test"}}
       dependency-audit: true
       workflow-audit: true
 

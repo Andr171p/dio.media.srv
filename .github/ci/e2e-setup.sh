@@ -4,6 +4,8 @@ set -eu
 # ClamAV is skipped — workers use an in-process fake scanner.
 cp .env.example .env
 mkdir -p ci-reports
+sudo apt-get update
+sudo apt-get install -y libvips42t64
 
 # Silero VAD ONNX for transcription worker (committed fixture; fetch if missing).
 VAD_MODEL="tests/resources/models/silero_vad.onnx"
