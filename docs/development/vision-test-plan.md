@@ -23,6 +23,8 @@ MEDIA_LIVE=1 uv run --group test --group imaging pytest tests/live/test_aitunnel
 
 Для E2E требуются compose, libvips и тестовые endpoints. Платные smoke и benchmark запускаются по явному opt-in. Как запускать и оценивать профили описано в [Vision benchmark](../../tests/benchmarks/vision/README.md).
 
+Локальные замеры Vision приведены в [отчёте о бенчмарке и нагрузке](vision-benchmark-report.md).
+
 ## Открытые гарантии перед релизом
 
 - Inference Foundation пока не принимает известный usage из ошибки провайдера. Регрессии для HTTP 200 с невалидным и обрезанным результатом отмечены `xfail(strict=True)`.
