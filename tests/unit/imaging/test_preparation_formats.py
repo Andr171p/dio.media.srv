@@ -149,4 +149,3 @@ async def test_concurrency_semaphore_releases_slots(pillow_config: PillowConfig)
     await asyncio.gather(*[preparer.prepare(content) for _ in range(4)])
 
     assert preparer._slots._value == 1
-

@@ -53,9 +53,7 @@ def test_prepare_ocr_resolves_model_from_config(
 ) -> None:
     expected_model = getattr(ocr_config, expected_attr)
 
-    execution = OcrExecution.model_validate(
-        prepare_ocr(ready_image_asset, OcrSpec(mode=mode), config=ocr_config)
-    )
+    execution = OcrExecution.model_validate(prepare_ocr(ready_image_asset, OcrSpec(mode=mode), config=ocr_config))
 
     assert execution.model == expected_model
 

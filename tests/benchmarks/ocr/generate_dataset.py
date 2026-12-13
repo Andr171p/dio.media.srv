@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import asdict, dataclass
+from functools import partial
 from io import BytesIO
 from pathlib import Path
 
@@ -51,7 +52,7 @@ def _save_png(image: Image.Image, path: Path) -> None:
 
 
 def _draw_window(draw: ImageDraw.ImageDraw, box: tuple[int, int, int, int], title: str, font) -> None:
-    x0, y0, x1, y1 = box
+    x0, y0, x1, _y1 = box
     draw.rectangle(box, fill=(245, 245, 245), outline=(80, 80, 80), width=2)
     draw.rectangle((x0, y0, x1, y0 + 28), fill=(55, 95, 145))
     draw.text((x0 + 10, y0 + 6), title, fill=(255, 255, 255), font=font)
@@ -135,7 +136,7 @@ def make_table(sample_id: str) -> tuple[Image.Image, str, tuple[str, ...]]:
     headers = ("SKU", "Наименование", "Кол-во", "Сумма")
     rows = [
         ("SKU-1001", "Кабель HDMI 2.0", "12", "18 600"),
-        ("SKU-2044", "Монитор 27\"", "3", "89 970"),
+        ("SKU-2044", 'Монитор 27"', "3", "89 970"),
         ("SKU-3310", "Клавиатура", "25", "37 500"),
         (f"SKU-{sample_id[-4:]}", "Мышь офисная", "40", "24 000"),
     ]
@@ -210,29 +211,22 @@ def generate() -> list[Sample]:
     GROUND_TRUTH.mkdir(parents=True, exist_ok=True)
     samples: list[Sample] = []
 
-    specs: list[tuple[str, str, object]] = []
-    for i in range(1, 9):
-        specs.append((f"1c-{i:03d}", "1c-interface", lambda i=i: make_1c_form(f"1c-{i:03d}", err_code=f"ERR-104{i:02d}")))
-    for i in range(1, 7):
-        specs.append(
-            (f"browser-{i:03d}", "browser-error", lambda i=i: make_browser_error(f"browser-{i:03d}", err_code=f"HTTP-50{i}"))
-        )
-    for i in range(1, 5):
-        specs.append((f"code-{i:03d}", "code-screen", lambda i=i: make_code_screen(f"code-{i:03d}")))
-    for i in range(1, 5):
-        specs.append((f"table-{i:03d}", "table", lambda i=i: make_table(f"table-{i:03d}")))
-    for i in range(1, 5):
-        specs.append((f"doc-{i:03d}", "document", lambda i=i: make_document_scan(f"doc-{i:03d}")))
-    for i in range(1, 4):
-        specs.append((f"empty-{i:03d}", "no-text", lambda: make_empty()))
-    for i in range(1, 4):
-        specs.append(
-            (
-                f"rotated-{i:03d}",
-                "rotated",
-                lambda i=i: make_rotated_error(f"rotated-{i:03d}", err_code=f"ROT-{i:03d}"),
-            )
-        )
+    specs = [
+        (f"1c-{i:03d}", "1c-interface", partial(make_1c_form, f"1c-{i:03d}", err_code=f"ERR-104{i:02d}"))
+        for i in range(1, 9)
+    ]
+    specs.extend(
+        (f"browser-{i:03d}", "browser-error", partial(make_browser_error, f"browser-{i:03d}", err_code=f"HTTP-50{i}"))
+        for i in range(1, 7)
+    )
+    specs.extend((f"code-{i:03d}", "code-screen", partial(make_code_screen, f"code-{i:03d}")) for i in range(1, 5))
+    specs.extend((f"table-{i:03d}", "table", partial(make_table, f"table-{i:03d}")) for i in range(1, 5))
+    specs.extend((f"doc-{i:03d}", "document", partial(make_document_scan, f"doc-{i:03d}")) for i in range(1, 5))
+    specs.extend((f"empty-{i:03d}", "no-text", make_empty) for i in range(1, 4))
+    specs.extend(
+        (f"rotated-{i:03d}", "rotated", partial(make_rotated_error, f"rotated-{i:03d}", err_code=f"ROT-{i:03d}"))
+        for i in range(1, 4)
+    )
 
     for sample_id, category, factory in specs:
         image, text, identifiers = factory()

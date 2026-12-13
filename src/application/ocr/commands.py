@@ -25,7 +25,7 @@ async def recognize_image(
     preparer: ImagePreparer,
     storage: ObjectStorage,
     scope: InferenceScope,
-    max_source_bytes: int,
+    max_source_bytes: int | None,
     attempt: int = 1,
 ) -> InferenceResultRef:
     spec = OcrSpec.model_validate(job.spec)

@@ -261,12 +261,8 @@ def print_verdict(samples: Sequence[Sample]) -> None:
     latency_delta = ((vips_p95 - pillow_p95) / pillow_p95) * 100 if pillow_p95 else 0.0
     rss_delta = ((vips_rss - pillow_rss) / pillow_rss) * 100 if pillow_rss else 0.0
 
-    print(
-        f"  pillow  p95={pillow_p95:7.2f}ms  rssΔ={pillow_rss:6.1f}MB  rssPeak={pillow_rss_peak:6.1f}MB"
-    )
-    print(
-        f"  pyvips  p95={vips_p95:7.2f}ms  rssΔ={vips_rss:6.1f}MB  rssPeak={vips_rss_peak:6.1f}MB"
-    )
+    print(f"  pillow  p95={pillow_p95:7.2f}ms  rssΔ={pillow_rss:6.1f}MB  rssPeak={pillow_rss_peak:6.1f}MB")
+    print(f"  pyvips  p95={vips_p95:7.2f}ms  rssΔ={vips_rss:6.1f}MB  rssPeak={vips_rss_peak:6.1f}MB")
     print(f"  pyvips vs pillow: latency {latency_delta:+.1f}%, rssΔ {rss_delta:+.1f}%")
     print()
 

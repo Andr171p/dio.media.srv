@@ -3,10 +3,10 @@ from typing import Annotated, Literal
 from dataclasses import dataclass
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt
+from pydantic import BaseModel, Field, NonNegativeInt
 
 from src.application.audio import AudioChunk
-from src.application.inference import StoredInferenceResponse, Usage
+from src.application.inference import StoredInferenceResponse
 from src.application.processing.dtos import ProcessingResult, ProcessingSpec
 
 from .types import RecognitionMode, TranscriptionProfile

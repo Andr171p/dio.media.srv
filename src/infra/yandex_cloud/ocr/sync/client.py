@@ -90,7 +90,7 @@ def _build_http_error(response: aiohttp.ClientResponse) -> ProviderError:
         code=code,
         retry_after=(
             _parse_retry_after(response.headers.get("Retry-After")) if status == HTTPStatus.TOO_MANY_REQUESTS else None
-        )
+        ),
     )
 
 
@@ -159,7 +159,6 @@ class YandexOcrClient:
 
     async def _get_session(self) -> aiohttp.ClientSession:
         if self._session is None or self._session.closed:
-
             async with self._session_lock:
                 if self._session is not None and not self._session.closed:
                     return self._session
@@ -194,7 +193,7 @@ class YandexOcrClient:
         languages: tuple[str, ...],
     ) -> tuple[TextAnnotation, str | None]:
         async with self._slots:
-            payload = {
+            payload: dict[str, object] = {
                 "mimeType": _MIME_TYPES[mime_type],
                 "languageCodes": list(languages),
                 "model": model,

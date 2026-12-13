@@ -33,7 +33,10 @@ class _LimitedBuffer(BytesIO):
         return super().write(buffer)
 
 
-def _validate_input(content: bytes, config: PillowConfig,) -> None:
+def _validate_input(
+    content: bytes,
+    config: PillowConfig,
+) -> None:
     if not content:
         raise InvalidImageError("Image content is empty")
 
@@ -76,9 +79,9 @@ def _validate_frame_count(image: Image.Image) -> None:
 def _decode_image(content: bytes, config: PillowConfig) -> Image.Image:
     """Безопасное декодирование, выполняет:
 
-     - ограничение набора декодеров, которое Pillow будет использовать;
-     - проверяет размеры до полноценной загрузки пикселей, за счёт Pillow lazy loading;
-     - повторную проверку размеров после EXIF transpose.
+    - ограничение набора декодеров, которое Pillow будет использовать;
+    - проверяет размеры до полноценной загрузки пикселей, за счёт Pillow lazy loading;
+    - повторную проверку размеров после EXIF transpose.
     """
 
     try:
@@ -151,7 +154,11 @@ def _normalize_color(image: Image.Image, config: PillowConfig) -> Image.Image:
             rgba.getchannel("A") as alpha,
             Image.new("RGB", image.size, config.background_color) as background,
         ):
-            return Image.composite(rgb, background, alpha,)
+            return Image.composite(
+                rgb,
+                background,
+                alpha,
+            )
 
 
 def _convert_to_srgb(image: Image.Image, icc_profile: bytes | None, config: PillowConfig) -> Image.Image:

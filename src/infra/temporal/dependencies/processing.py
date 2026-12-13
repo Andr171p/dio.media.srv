@@ -39,7 +39,7 @@ class ProcessingDeps:
 runtime = WorkerRuntime[ProcessingDeps]("processing_worker_deps")
 
 get_processing_deps: Callable[[], ProcessingDeps] = runtime.get
-session_factory = make_session_factory(get_processing_deps)  # type: ignore[arg-type]
+session_factory = make_session_factory(get_processing_deps)
 
 
 async def build_processing_deps() -> ProcessingDeps:

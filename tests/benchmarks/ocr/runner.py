@@ -38,11 +38,8 @@ DOCS_REPORT = Path(__file__).resolve().parents[3] / "docs" / "development" / "oc
 
 
 def _load_manifest() -> list[dict]:
-    rows: list[dict] = []
     with (DATASET / "manifest.jsonl").open(encoding="utf-8") as fh:
-        for line in fh:
-            rows.append(json.loads(line))
-    return rows
+        return [json.loads(line) for line in fh]
 
 
 def _prepared_from_png(path: Path):
@@ -84,7 +81,7 @@ async def _run_rapidocr(samples: list[dict]) -> list[SampleMetrics]:
                     languages=tuple(sample.get("languages") or ("en", "ru")),
                 )
                 text = response.result.text
-            except Exception as exc:  # noqa: BLE001 — benchmark собирает failure rate
+            except Exception as exc:
                 failed = True
                 text = f"<error:{type(exc).__name__}>"
             elapsed_ms = (time.perf_counter() - started) * 1000
@@ -139,7 +136,7 @@ async def _run_yandex(samples: list[dict]) -> list[SampleMetrics]:
                 languages=tuple(sample.get("languages") or ("en", "ru")),
             )
             text = response.result.text
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             failed = True
             text = f"<error:{type(exc).__name__}>"
         elapsed_ms = (time.perf_counter() - started) * 1000

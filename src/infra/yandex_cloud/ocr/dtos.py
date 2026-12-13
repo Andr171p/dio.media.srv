@@ -53,4 +53,6 @@ class RecognizeTextEnvelope(_YandexModel):
     result: RecognizeTextResponse
 
 
-response_adapter = TypeAdapter(RecognizeTextEnvelope | RecognizeTextResponse)
+type OcrResponse = RecognizeTextEnvelope | RecognizeTextResponse
+
+response_adapter = TypeAdapter(OcrResponse)

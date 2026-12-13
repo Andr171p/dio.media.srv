@@ -16,9 +16,5 @@ class OcrRecognizer(Protocol):
     ) -> None: ...
 
     async def recognize(
-        self,
-        image: PreparedImage,
-        *,
-        model: str,
-        languages: tuple[str, ...]
+        self, image: PreparedImage, *, model: str, languages: tuple[str, ...]
     ) -> InferenceResponse[OcrResult]: ...

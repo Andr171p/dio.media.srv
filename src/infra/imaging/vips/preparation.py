@@ -39,7 +39,7 @@ _INTEGER_FORMATS: Final[frozenset[str]] = _UNSIGNED_INTEGER_FORMATS | _SIGNED_IN
 
 _TARGET_COLORSPACE: Final[str] = "srgb"
 _TARGET_PIXEL_FORMAT: Final[str] = "uchar"
-_OUTPUT_MIME_TYPE: Final[str] = "image/png"
+_OUTPUT_MIME_TYPE: Final = "image/png"
 _OUTPUT_FORMAT: Final[str] = "PNG"
 
 

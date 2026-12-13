@@ -17,7 +17,7 @@ def sniff_mime(buffer: bytes) -> str:
         return "image/webp"
     if buffer.startswith(b"BM"):
         return "image/bmp"
-    if buffer.startswith(b"II*\x00") or buffer.startswith(b"MM\x00*"):
+    if buffer.startswith((b"II*\x00", b"MM\x00*")):
         return "image/tiff"
     if buffer.startswith(b"RIFF") and b"WAVE" in buffer[:16]:
         return "audio/wav"

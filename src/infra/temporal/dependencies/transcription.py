@@ -67,7 +67,7 @@ class TranscriptionDeps:
 
 runtime = WorkerRuntime[TranscriptionDeps]("transcription_worker_deps")
 get_transcription_deps: Callable[[], TranscriptionDeps] = runtime.get
-session_factory = make_session_factory(get_transcription_deps)  # type: ignore[arg-type]
+session_factory = make_session_factory(get_transcription_deps)
 
 inference_scope = make_inference_scope(session_factory, publish_usage=log_inference_usage)
 

@@ -1,3 +1,5 @@
+from typing import cast
+
 from decimal import Decimal
 
 from pydantic import ValidationError
@@ -11,7 +13,7 @@ from src.application.ocr.exceptions import (
     UnsupportedOcrInputError,
     UnsupportedOcrLanguageError,
 )
-from src.infra.yandex_cloud.ocr.config import SUPPORTED_MODELS, YANDEX_PROVIDER, YandexOcrConfig
+from src.infra.yandex_cloud.ocr.config import SUPPORTED_MODELS, YANDEX_PROVIDER, OcrModel, YandexOcrConfig
 
 from .builders import map_result
 from .client import YandexOcrClient
@@ -78,7 +80,7 @@ class YandexOcrRecognizer:
         annotation, request_id = await self._client.recognize(
             image.content,
             image.mime_type,
-            model=model,
+            model=cast(OcrModel, model),
             languages=languages,
         )
 

@@ -185,12 +185,16 @@ async def test_finalize_writes_stable_ocr_result_key() -> None:
         created_at=now,
         updated_at=now,
     )
-    storage.objects[result_key] = StoredInferenceResponse[OcrResult](
-        call_id=call_id,
-        job_id=job.id,
-        source_key=SOURCE_KEY,
-        result=result,
-    ).model_dump_json(by_alias=True).encode()
+    storage.objects[result_key] = (
+        StoredInferenceResponse[OcrResult](
+            call_id=call_id,
+            job_id=job.id,
+            source_key=SOURCE_KEY,
+            result=result,
+        )
+        .model_dump_json(by_alias=True)
+        .encode()
+    )
 
     object_key = await finalize_ocr_result(job, call, storage=storage)
 

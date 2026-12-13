@@ -10,6 +10,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from temporalio import activity
+from temporalio.client import WorkflowFailureError
 from temporalio.exceptions import ApplicationError
 from temporalio.worker import Worker
 
@@ -225,7 +226,7 @@ async def test_cloud_provider_still_completes(temporal_env) -> None:
 async def test_recognition_failure_fails_job(temporal_env) -> None:
     fakes = OcrFakes(fail_recognize=True)
 
-    with pytest.raises(Exception):
+    with pytest.raises(WorkflowFailureError):
         await _execute(temporal_env, fakes)
 
     assert fakes.fail_calls

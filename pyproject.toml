@@ -161,6 +161,7 @@ docstring-code-format = true
 
 [tool.mypy]
 python_version = "3.14"
+enable_incomplete_feature = ["TypeForm"]
 files = ["src"]
 mypy_path = "."
 explicit_package_bases = true

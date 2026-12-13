@@ -8,9 +8,9 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
+from src.application.inference import ModelRef
 from src.application.ocr.dtos import OcrExecution, OcrLine, OcrResult, OcrSpec, Point
 from src.application.ocr.types import OcrMode
-from src.application.inference import ModelRef
 
 
 @pytest.mark.unit

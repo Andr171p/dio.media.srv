@@ -257,10 +257,10 @@ async def merge_transcripts(
         if stored.call_id != result.call_id or stored.job_id != job.id or stored.source_key != target.object_key:
             raise InferenceCallConflictError(result.call_id, "recognition_result")
 
-        if stored.transcript.duration_ms != target.duration_ms:
+        if stored.result.duration_ms != target.duration_ms:
             raise ValueError("Transcript duration mismatch")
 
-        transcripts.append((target.chunk, stored.transcript))
+        transcripts.append((target.chunk, stored.result))
 
     transcript = merge_chunk_transcripts(transcripts, spec=spec, duration_ms=prepared.duration_ms)
 

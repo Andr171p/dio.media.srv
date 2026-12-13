@@ -158,7 +158,6 @@ class InferenceEnvelopeStore[R: BaseModel]:
             created = await self._storage.upload_if_absent(content, key, "application/json")
 
             if not created:
-
                 if (existing := await self.read(key, call_id=call.id)) is None:
                     raise InferenceResultUnavailableError(call.id)
 

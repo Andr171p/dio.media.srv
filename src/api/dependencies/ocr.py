@@ -7,7 +7,7 @@ from src.application.processing import operations
 
 
 def setup_ocr_operation() -> None:
-    prepare = partial(prepare_ocr, config=OcrConfig())  # type: ignore[call-arg]
+    prepare = partial(prepare_ocr, config=OcrConfig())
     operations.register_operation(OCR_OPERATION, OcrSpec)(prepare)
 
 

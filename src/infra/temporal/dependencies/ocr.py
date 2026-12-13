@@ -19,7 +19,7 @@ from .session import make_session_factory
 
 logger = logging.getLogger(__name__)
 
-s3_config = S3Config()  # type: ignore[call-arg]
+s3_config = S3Config()
 storage = s3_client = S3Client(s3_config)
 
 pyvips_config = PyVipsConfig()

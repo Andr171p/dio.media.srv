@@ -18,7 +18,8 @@ if TYPE_CHECKING:
 
 
 class _HasProcessingDeps(Protocol):
-    processing: "ProcessingDeps"
+    @property
+    def processing(self) -> "ProcessingDeps": ...
 
 
 type DepsGetter = Callable[[], _HasProcessingDeps]

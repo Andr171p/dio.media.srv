@@ -9,9 +9,11 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 from pathlib import Path
 
+from temporalio.client import WorkflowFailureError
 from temporalio.worker import Worker
 
 from src.infra.temporal.dispatch import WORKFLOW_ROUTES
@@ -38,35 +40,33 @@ async def _export_one(name: str, *, fail_recognize: bool = False, start_status=N
     processing, ocr_local, ocr_cloud, core, security = fakes.activities()
     _, start_queue = WORKFLOW_ROUTES["ocr"]
 
-    async with await WorkflowEnvironment.start_time_skipping() as env:
-        async with (
-            Worker(env.client, task_queue=PROCESSING_TASK_QUEUE, activities=processing),
-            Worker(env.client, task_queue=OCR_LOCAL_TASK_QUEUE, activities=ocr_local, workflows=[OcrWorkflow]),
-            Worker(env.client, task_queue=OCR_CLOUD_TASK_QUEUE, activities=ocr_cloud),
-            Worker(env.client, task_queue=CORE_QUEUE, activities=core),
-            Worker(env.client, task_queue=SECURITY_QUEUE, activities=security),
-        ):
-            handle = await env.client.start_workflow(
-                OcrWorkflow.run,
-                fakes.job_id,
-                id=f"ocr-history-{name}-{fakes.job_id}",
-                task_queue=start_queue,
-            )
-            try:
-                await handle.result()
-            except Exception:  # noqa: BLE001 — failed/cancelled histories тоже нужны
-                pass
+    async with (
+        await WorkflowEnvironment.start_time_skipping() as env,
+        Worker(env.client, task_queue=PROCESSING_TASK_QUEUE, activities=processing),
+        Worker(env.client, task_queue=OCR_LOCAL_TASK_QUEUE, activities=ocr_local, workflows=[OcrWorkflow]),
+        Worker(env.client, task_queue=OCR_CLOUD_TASK_QUEUE, activities=ocr_cloud),
+        Worker(env.client, task_queue=CORE_QUEUE, activities=core),
+        Worker(env.client, task_queue=SECURITY_QUEUE, activities=security),
+    ):
+        handle = await env.client.start_workflow(
+            OcrWorkflow.run,
+            fakes.job_id,
+            id=f"ocr-history-{name}-{fakes.job_id}",
+            task_queue=start_queue,
+        )
+        with contextlib.suppress(WorkflowFailureError):
+            await handle.result()
 
-            history = await handle.fetch_history()
-            OUT.mkdir(parents=True, exist_ok=True)
-            path = OUT / f"{name}.json"
-            # WorkflowHistory has to_json in newer SDK; fallback to dict dump.
-            payload = history.to_json() if hasattr(history, "to_json") else json.dumps({"events": []})
-            if isinstance(payload, str):
-                path.write_text(payload, encoding="utf-8")
-            else:
-                path.write_text(json.dumps(payload), encoding="utf-8")
-            print(f"wrote {path}")
+        history = await handle.fetch_history()
+        OUT.mkdir(parents=True, exist_ok=True)
+        path = OUT / f"{name}.json"
+        # WorkflowHistory has to_json in newer SDK; fallback to dict dump.
+        payload = history.to_json() if hasattr(history, "to_json") else json.dumps({"events": []})
+        if isinstance(payload, str):
+            path.write_text(payload, encoding="utf-8")
+        else:
+            path.write_text(json.dumps(payload), encoding="utf-8")
+        print(f"wrote {path}")
 
 
 async def main() -> None:

@@ -75,7 +75,6 @@ async def execute_direct_inference[T, R: BaseModel](
 
     # Fast recovery path: не загружаем исходное медиа.
     if (call := await find_call(target, scope=scope)) is not None:
-
         if (restored := await envelope_store.restore(call, target, scope=scope)) is not None:
             return restored
 
@@ -92,7 +91,6 @@ async def execute_direct_inference[T, R: BaseModel](
         # За время подготовки другой worker мог зарезервировать тот же inference.
         # Защита от потенциального race condition.
         if not reservation.acquired:
-
             if (restored := await envelope_store.restore(call, target, scope=scope)) is not None:
                 return restored
 

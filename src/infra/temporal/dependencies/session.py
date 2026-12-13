@@ -9,7 +9,8 @@ type SessionFactory = Callable[[], AbstractAsyncContextManager[AsyncSession]]
 
 
 class HasSessionmaker(Protocol):
-    sessionmaker: async_sessionmaker[AsyncSession]
+    @property
+    def sessionmaker(self) -> async_sessionmaker[AsyncSession]: ...
 
 
 def make_session_factory(get_deps: Callable[[], HasSessionmaker]) -> SessionFactory:
