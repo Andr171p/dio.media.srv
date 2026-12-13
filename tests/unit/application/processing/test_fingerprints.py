@@ -39,7 +39,7 @@ def test_golden_vector_sha256() -> None:
 
 @pytest.mark.unit
 @pytest.mark.parametrize(
-    ("field", "code"),
+    ("field", "value"),
     [
         ("asset_id", UUID("22222222-2222-2222-2222-222222222222")),
         ("operation", "other-op"),

@@ -218,7 +218,7 @@ class ManagedStack:
                 f"workers-transcription{suffix}.log",
                 otel_service=f"media-workers-transcription{suffix}",
             )
-        ocr_local_replicas = max(1, int(os.getenv("MEDIA_E2E_OCR_LOCAL_REPLICAS", "1")))
+        ocr_local_replicas = max(0, int(os.getenv("MEDIA_E2E_OCR_LOCAL_REPLICAS", "1")))
         for index in range(ocr_local_replicas):
             suffix = "" if index == 0 else f"-{index + 1}"
             self._spawn(
@@ -226,7 +226,7 @@ class ManagedStack:
                 f"workers-ocr-local{suffix}.log",
                 otel_service=f"media-workers-ocr-local{suffix}",
             )
-        ocr_cloud_replicas = max(1, int(os.getenv("MEDIA_E2E_OCR_CLOUD_REPLICAS", "1")))
+        ocr_cloud_replicas = max(0, int(os.getenv("MEDIA_E2E_OCR_CLOUD_REPLICAS", "1")))
         for index in range(ocr_cloud_replicas):
             suffix = "" if index == 0 else f"-{index + 1}"
             self._spawn(

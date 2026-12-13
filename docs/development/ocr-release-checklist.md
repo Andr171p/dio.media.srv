@@ -26,17 +26,17 @@
 - [x] Workflow replay histories (`tests/resources/temporal/histories/ocr/`)
 - [ ] Transcription regression после merge
 - [x] E2E OCR сценарии написаны (`test_ocr.py`, `test_ocr_recovery.py`)
-- [ ] E2E OCR прогон на compose stack
+- [x] E2E OCR прогон на compose stack (2026-12-13: 5/5 simulator)
 - [x] Live smoke/rotation тесты написаны (`tests/live/test_yandex_ocr_smoke.py`)
-- [ ] Live smoke прогон с `MEDIA_LIVE=1`
+- [x] Live smoke прогон с `MEDIA_LIVE=1` (2026-12-13: 2/2)
 
 ## Production readiness
 
 - [x] Synthetic dataset + benchmark runner/metrics + docs scaffold
-- [ ] RapidOCR vs Yandex live benchmark numbers в отчёте
+- [x] RapidOCR vs Yandex live benchmark numbers в отчёте (`ocr-benchmark-report.md`)
 - [x] Load harness: `processing-ocr.js` + `ocr_inference.py`
 - [ ] Load baseline прогон + критерии
-- [ ] Cloud rotation verification (live)
+- [x] Cloud rotation verification (live smoke)
 - [ ] Unknown inference reconciliation policy
 - [ ] Workspace retention and cleanup policy
 - [ ] Observability (metrics/logs для OCR queues)

@@ -214,6 +214,7 @@ dev = ["mypy>=1.20.2,<2", "ruff>=0.17.6,<1"]
 imaging = [
     "pillow>=13.0.0",
     "pyvips>=3.0.0",
+    "pyvips-binary; sys_platform == 'win32'",
 ]
 ocr = [
     "rapidocr==3.10.1",
