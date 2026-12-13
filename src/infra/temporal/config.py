@@ -57,3 +57,20 @@ class OcrWorkerConfig(BaseSettings):
         default=timedelta(seconds=60),
         description="Таймаут graceful shutdown worker",
     )
+
+
+class VisionWorkerConfig(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="VISION_WORKER_")
+
+    max_concurrent_activities: PositiveInt = Field(
+        default=8,
+        description="Параллельные Temporal activities на одном vision worker",
+    )
+    max_concurrent_workflow_tasks: PositiveInt = Field(
+        default=16,
+        description="Параллельные workflow tasks на одном vision worker",
+    )
+    graceful_shutdown_timeout: timedelta = Field(
+        default=timedelta(seconds=60),
+        description="Таймаут graceful shutdown worker",
+    )

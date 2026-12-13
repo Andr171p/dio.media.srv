@@ -60,6 +60,18 @@ OpenAPI: http://localhost:8000/docs
 
 В Docker/CI тот же entrypoint: `uvicorn src.api:app --host 0.0.0.0 --port 8000 --no-access-log` (без `--reload`).
 
+### Vision worker
+
+Добавьте `vision` в список `PROCESSING_ENABLED_OPERATIONS` для API. Запустите общий `processing` worker, core, security и outbox relay. Для `vision` worker задайте `AITUNNEL_API_KEY` и установите libvips, как для OCR.
+
+```bash
+uv run --group imaging python -m src.bootstrap.workers vision
+```
+
+Для готового image asset отправьте `{"operation":"vision","params":{}}` в существующий endpoint создания processing job. Режим по умолчанию — `balanced`, язык результата — `ru`. В `params` доступны `mode` (`fast`, `balanced`, `accuracy`), `language` (двух- или трёхбуквенный код) и необязательный `prompt`.
+
+В `result` задания возвращаются `kind` и `description`. Полный результат с `observations` и `limitations` доступен как `vision.json` по ID артефакта типа `vision`. Артефакт проходит проверку безопасности перед завершением задания.
+
 ### Контейнеры приложения
 
 Два Docker target’а из одного `Dockerfile`:

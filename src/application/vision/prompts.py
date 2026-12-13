@@ -1,3 +1,5 @@
+from .exceptions import UnsupportedVisionConfigurationError
+
 VISION_PROMPT_VERSION = "1"
 
 DEFAULT_VISION_PROMPT = """
@@ -21,3 +23,12 @@ the requested details cannot be determined.
 
 Return only a result matching the supplied schema.
 """.strip()
+
+_SYSTEM_PROMPTS = {"1": _SYSTEM_PROMPT_V1}
+
+
+def resolve_system_prompt(version: str) -> str:
+    if (prompt := _SYSTEM_PROMPTS.get(version)) is None:
+        raise UnsupportedVisionConfigurationError(f"Unknown vision prompt version: {version}")
+
+    return prompt

@@ -66,3 +66,20 @@ OCR_LOCAL_RETRY_POLICY = RetryPolicy(
 )
 
 OCR_CLOUD_RETRY_POLICY = RetryPolicy(maximum_attempts=1)
+
+VISION_RETRY_POLICY = RetryPolicy(
+    initial_interval=timedelta(seconds=2),
+    maximum_interval=timedelta(seconds=30),
+    backoff_coefficient=2.0,
+    maximum_attempts=3,
+    non_retryable_error_types=[
+        *_STORAGE_NON_RETRYABLE,
+        "ImageTooLargeError",
+        "InvalidImageError",
+        "ObjectSizeLimitError",
+        "UnsupportedImageFormatError",
+        "UnsupportedVisionConfigurationError",
+        "UnsupportedVisionInputError",
+        "InferenceCallFailedError",
+    ],
+)

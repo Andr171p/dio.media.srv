@@ -9,7 +9,7 @@ from .types import ImageKind, VisionMode
 
 Prompt = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
 
-LanguageCode = Annotated[str, StringConstraints(strip_whitespace=True, to_lower=True, pattern=r"^[a-z]{2,3}$")]
+LanguageCode = Annotated[str, StringConstraints(strip_whitespace=True, to_lower=True, pattern=r"^[a-zA-Z]{2,3}$")]
 
 Description = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8000)]
 
@@ -36,6 +36,12 @@ class VisionExecution(BaseModel):
     prompt: Prompt
 
     max_output_tokens: int = Field(ge=128, le=4096)
+    max_image_side: int = Field(ge=512, le=4096)
+
+
+class VisionSummary(ProcessingResult):
+    kind: ImageKind
+    description: Description
 
 
 class VisionResult(ProcessingResult):

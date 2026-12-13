@@ -17,4 +17,8 @@ class VisionMode(StrEnum):
 class ImageKind(StrEnum):
     SCREENSHOT = "screenshot"
     DIAGRAM = "diagram"
-    # нужно расширить
+    PHOTO = "photo"
+    DOCUMENT = "document"
+    CHART = "chart"
+    ILLUSTRATION = "illustration"
+    OTHER = "other"

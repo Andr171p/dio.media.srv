@@ -181,7 +181,7 @@ class AiTunnelImageAnalyzer:
 
             if len(response.content) > MAX_RESPONSE_BYTES:
                 raise ProviderError(
-                    APIConnectionError,
+                    AITUNNEL_PROVIDER,
                     ProviderErrorType.INVALID_RESPONSE,
                     request_id=request_id,
                     code="response_too_large",
