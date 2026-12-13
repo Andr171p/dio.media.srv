@@ -1,0 +1,7 @@
+{
+  "name": "dios-ocr-v1",
+  "version": 1,
+  "samples": 32,
+  "license": "synthetic-internal",
+  "description": "Synthetic corporate OCR fixtures (1C-like, browser errors, tables, code, docs)."
+}

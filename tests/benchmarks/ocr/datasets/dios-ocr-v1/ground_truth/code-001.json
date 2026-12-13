@@ -1,0 +1,16 @@
+{
+  "text": "def process_order(order_id: str) -> None:\n    invoice = billing.get_invoice(order_id)\n    if invoice.status == 'FAILED':\n        raise DomainError('ERR--001')\n    warehouse.reserve(invoice.items)\n    return None",
+  "identifiers": [
+    "ERR--001"
+  ],
+  "width": 860,
+  "height": 480,
+  "lines": [
+    "def process_order(order_id: str) -> None:",
+    "    invoice = billing.get_invoice(order_id)",
+    "    if invoice.status == 'FAILED':",
+    "        raise DomainError('ERR--001')",
+    "    warehouse.reserve(invoice.items)",
+    "    return None"
+  ]
+}

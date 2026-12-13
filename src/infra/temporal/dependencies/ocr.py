@@ -22,7 +22,6 @@ logger = logging.getLogger(__name__)
 s3_config = S3Config()  # type: ignore[call-arg]
 storage = s3_client = S3Client(s3_config)
 
-
 pyvips_config = PyVipsConfig()
 image_executor = ThreadPoolExecutor(
     max_workers=pyvips_config.max_concurrent_preparations,

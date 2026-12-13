@@ -90,6 +90,7 @@ def apply_e2e_env(*, providers: ProviderMode | None = None) -> None:
             ("AITUNNEL_BASE_URL", "https://api.aitunnel.ru/v1"),
             ("SPEECHKIT_STT_URL", "https://stt.api.cloud.yandex.net"),
             ("SPEECHKIT_OPERATIONS_URL", "https://operation.api.cloud.yandex.net"),
+            ("YANDEX_OCR_ENDPOINT", "https://ai.api.cloud.yandex.net/ocr/v1/recognizeText"),
         ):
             current = os.getenv(key, "")
             if not current or SIMULATOR_HOST in current or "localhost" in current or f":{SIMULATOR_PORT}" in current:
@@ -99,11 +100,20 @@ def apply_e2e_env(*, providers: ProviderMode | None = None) -> None:
         os.environ.setdefault("TRANSCRIPTION_FAST_MODEL__ID", LIVE_FAST_MODEL_ID)
         os.environ.setdefault("TRANSCRIPTION_ACCURATE_MODEL__PROVIDER", LIVE_ACCURATE_MODEL_PROVIDER)
         os.environ.setdefault("TRANSCRIPTION_ACCURATE_MODEL__ID", LIVE_ACCURATE_MODEL_ID)
+        os.environ.setdefault("OCR_FAST_MODEL__PROVIDER", "rapidocr")
+        os.environ.setdefault("OCR_FAST_MODEL__ID", "ppocrv5-eslav-mobile-r1")
+        os.environ.setdefault("OCR_ACCURACY_MODEL__PROVIDER", "yandex_cloud")
+        os.environ.setdefault("OCR_ACCURACY_MODEL__ID", "page")
 
     # Accept processing jobs in API.
     os.environ["PROCESSING_ENABLED"] = "true"
     os.environ["PROCESSING_ENABLED_OPERATIONS"] = '["transcribe","ocr"]'
+    os.environ.setdefault("PROCESSING_MAX_SOURCE_SIZE_BYTES", str(16 * 1024 * 1024))
 
     # Silero VAD ONNX (committed under tests/resources; override via env if needed).
     default_vad = ROOT / "tests" / "resources" / "models" / "silero_vad.onnx"
     os.environ.setdefault("SILERO_VAD_MODEL_PATH", str(default_vad))
+
+    # RapidOCR ONNX (local scratch under .models/; download via ModelScope if missing).
+    default_rapid = ROOT / ".models" / "rapidocr"
+    os.environ.setdefault("RAPID_OCR_MODEL_DIR", str(default_rapid))

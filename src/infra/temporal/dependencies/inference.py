@@ -24,7 +24,7 @@ def inference_repository(session: AsyncSession) -> InferenceCallRepository:
     return SqlAlchemyInferenceCallRepository(session)
 
 
-async def make_inference_scope(session_factory: SessionFactory, *, publish_usage: UsagePublisher) -> InferenceScope:
+def make_inference_scope(session_factory: SessionFactory, *, publish_usage: UsagePublisher) -> InferenceScope:
     @asynccontextmanager
     async def scope() -> AsyncIterator[InferenceTransaction]:
         async with session_factory() as session:
@@ -33,6 +33,8 @@ async def make_inference_scope(session_factory: SessionFactory, *, publish_usage
                 publish_usage=publish_usage,
                 uow=session,
             )
+
+    return scope
 
 
 __all__ = ["inference_repository", "log_inference_usage", "make_inference_scope"]

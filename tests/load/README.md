@@ -17,8 +17,16 @@ uv run python -m tests.load.harness.run_smoke --start-api
 # Ingestion time-to-ready (нужен ManagedStack)
 uv run python -m tests.load.harness.run_ingestion_smoke
 
-# Processing (нужен stack + simulator)
+# Processing transcription (нужен stack + simulator)
 k6 run tests/load/scenarios/processing-short.js
+
+# Processing OCR (нужен stack + simulator + сгенерированный датасет)
+uv run python -m tests.benchmarks.ocr.generate_dataset
+k6 run tests/load/scenarios/processing-ocr.js
+
+# RapidOCR inference micro-bench (без Temporal; нужны ONNX)
+uv sync --group ocr --group test
+uv run --group ocr --group test python tests/load/bench/ocr_inference.py
 ```
 
 Профили: `tests/load/profiles/{smoke,baseline,soak,stress}.js`.

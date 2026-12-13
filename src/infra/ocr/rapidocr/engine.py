@@ -53,10 +53,10 @@ def create_engine(config: RapidOcrConfig) -> RapidOCR:
             "Det.unclip_ratio": config.unclip_ratio,
             "Det.max_candidates": config.max_candidates,
 
-            # Text orientation classification
+            # Text orientation classification (PP-OCRv5 server — точнее mobile/v4)
             "Cls.engine_type": EngineType.ONNXRUNTIME,
-            "Cls.ocr_version": OCRVersion.PPOCRV4,
-            "Cls.model_type": ModelType.MOBILE,
+            "Cls.ocr_version": OCRVersion.PPOCRV5,
+            "Cls.model_type": ModelType.SERVER,
             "Cls.lang_type": LangCls.CH,
             "Cls.model_path": str(config.classification_model_path),
             "Cls.cls_batch_num": config.classification_batch_size,

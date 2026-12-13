@@ -23,16 +23,20 @@
 - [x] RapidOCR mapping unit tests
 - [x] Application integration INT-сценарии
 - [x] Workflow tests (`tests/integration/temporal/test_ocr_workflow.py`)
-- [ ] Workflow replay histories (записать с stage/prod прогонов)
+- [x] Workflow replay histories (`tests/resources/temporal/histories/ocr/`)
 - [ ] Transcription regression после merge
-- [ ] E2E OCR (`tests/e2e/processing/test_ocr.py`) на compose stack
-- [ ] Recovery / cancellation E2E
+- [x] E2E OCR сценарии написаны (`test_ocr.py`, `test_ocr_recovery.py`)
+- [ ] E2E OCR прогон на compose stack
+- [x] Live smoke/rotation тесты написаны (`tests/live/test_yandex_ocr_smoke.py`)
+- [ ] Live smoke прогон с `MEDIA_LIVE=1`
 
 ## Production readiness
 
-- [ ] RapidOCR vs Yandex benchmarks + отчёт в docs
-- [ ] Load tests (system на simulator / inference на RapidOCR)
-- [ ] Cloud rotation verification
+- [x] Synthetic dataset + benchmark runner/metrics + docs scaffold
+- [ ] RapidOCR vs Yandex live benchmark numbers в отчёте
+- [x] Load harness: `processing-ocr.js` + `ocr_inference.py`
+- [ ] Load baseline прогон + критерии
+- [ ] Cloud rotation verification (live)
 - [ ] Unknown inference reconciliation policy
 - [ ] Workspace retention and cleanup policy
 - [ ] Observability (metrics/logs для OCR queues)
