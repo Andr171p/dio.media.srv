@@ -1,4 +1,5 @@
 from .config import AiTunnelConfig
-from .speech_recognizer import AiTunnelSpeechRecognizer
+from .speech import AiTunnelSpeechRecognizer
+from .vision import AiTunnelImageAnalyzer
 
-__all__ = ["AiTunnelConfig", "AiTunnelSpeechRecognizer"]
+__all__ = ["AiTunnelConfig", "AiTunnelImageAnalyzer", "AiTunnelSpeechRecognizer"]

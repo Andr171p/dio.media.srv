@@ -2,7 +2,6 @@ from typing import Literal
 
 import json
 from decimal import Decimal
-from http import HTTPStatus
 from pathlib import Path
 
 from openai import APIConnectionError, APIStatusError, AsyncOpenAI, omit
@@ -12,9 +11,10 @@ from src.application.inference import InferenceResponse, ReportedCharge, Usage, 
 from src.application.inference.provider_errors import ProviderError, ProviderErrorType
 from src.application.transcription import Transcript, TranscriptionSpec
 from src.application.transcription.exceptions import UnsupportedTranscriptionConfigurationError
+from src.infra.aitunnel.config import AiTunnelConfig
+from src.infra.aitunnel.errors import to_provider_error
 
 from .builders import build_transcript
-from .config import AiTunnelConfig
 from .consts import PROVIDER, SEGMENT_DIARIZATION_MODELS, WORD_DIARIZATION_MODELS, WORD_TIMESTAMP_MODELS
 from .dtos import TranscriptionPayload, TranscriptionUsage
 
@@ -32,31 +32,6 @@ def _resolve_response_format(spec: TranscriptionSpec, model: str) -> ResponseFor
         return "verbose_json"
 
     return "json"
-
-
-def _to_provider_error(error: APIConnectionError | APIStatusError) -> ProviderError:
-    if isinstance(error, APIStatusError):
-        return ProviderError(
-            PROVIDER,
-            (
-                ProviderErrorType.REJECTED
-                if error.status_code
-                in {
-                    HTTPStatus.BAD_REQUEST,
-                    HTTPStatus.UNAUTHORIZED,
-                    HTTPStatus.PAYMENT_REQUIRED,
-                    HTTPStatus.FORBIDDEN,
-                    HTTPStatus.CONTENT_TOO_LARGE,
-                    HTTPStatus.UNSUPPORTED_MEDIA_TYPE,
-                    HTTPStatus.UNPROCESSABLE_ENTITY,
-                }
-                else ProviderErrorType.UNKNOWN
-            ),
-            status_code=error.status_code,
-            request_id=error.response.headers.get("x-request-id"),
-        )
-
-    return ProviderError(PROVIDER, ProviderErrorType.UNKNOWN)
 
 
 def _map_usage(usage: TranscriptionUsage | None) -> Usage | None:
@@ -89,6 +64,7 @@ class AiTunnelSpeechRecognizer:
             timeout=self._config.timeout,
         )
 
+    # noinspection PyMethodMayBeStatic
     def validate(self, spec: TranscriptionSpec, *, model: str) -> None:
         if not model.strip():
             raise UnsupportedTranscriptionConfigurationError("Model must not be empty")
@@ -133,7 +109,7 @@ class AiTunnelSpeechRecognizer:
                     extra_body={"diarize": "true"} if word_diarization else None,
                 )
         except (APIConnectionError, APIStatusError) as exc:
-            raise _to_provider_error(exc) from None
+            raise to_provider_error(exc) from None
 
         request_id = response.headers.get("x-request-id")
 
