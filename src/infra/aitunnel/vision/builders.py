@@ -1,15 +1,19 @@
 import base64
+import logging
 from collections.abc import Mapping
 from decimal import Decimal
 
 from openai.types.chat import ChatCompletionMessageParam
 from openai.types.shared_params import ResponseFormatJSONSchema
+from pydantic import ValidationError
 
 from src.application.imaging.dtos import PreparedImage
 from src.application.inference import ReportedCharge, Usage, UsageMetric
 from src.application.vision.types import ImageKind
 
 from .dtos import ChatCompletionUsage
+
+logger = logging.getLogger(__name__)
 
 
 def build_messages(
@@ -92,9 +96,7 @@ def map_usage(usage: ChatCompletionUsage | None, *, headers: Mapping[str, str]) 
             UsageMetric.OUTPUT_TOKENS: usage.completion_tokens,
             UsageMetric.TOTAL_TOKENS: usage.total_tokens,
             UsageMetric.CACHED_INPUT_TOKENS: (
-                usage.prompt_tokens_details.cached_tokens
-                if usage.prompt_tokens_details is not None
-                else None
+                usage.prompt_tokens_details.cached_tokens if usage.prompt_tokens_details is not None else None
             ),
             UsageMetric.REASONING_TOKENS: (
                 usage.completion_tokens_details.reasoning_tokens
@@ -105,28 +107,25 @@ def map_usage(usage: ChatCompletionUsage | None, *, headers: Mapping[str, str]) 
 
         metrics.update({metric.value: Decimal(value) for metric, value in values.items() if value is not None})
 
-    cost = _resolve_cost(usage, headers=headers)
-
-    return Usage(
-        metrics=metrics,
-        reported_charge=ReportedCharge(amount=cost, currency="RUB") if cost is not None else None,
-    )
+    return Usage(metrics=metrics, reported_charge=_resolve_charge(usage, headers=headers))
 
 
-def _resolve_cost(usage: ChatCompletionUsage | None, *, headers: Mapping[str, str]) -> Decimal | None:
-    pending = headers.get("x-aitunnel-cost-pending", "").lower()
-
-    if pending == "true":
+def _resolve_charge(usage: ChatCompletionUsage | None, *, headers: Mapping[str, str]) -> ReportedCharge | None:
+    if headers.get("x-aitunnel-cost-pending", "").lower() == "true":
         return None
 
+    amount: object = headers.get("cost-rub")
     if usage is not None:
         if usage.cost_rub is not None:
-            return usage.cost_rub
+            amount = usage.cost_rub
+        elif usage.cost is not None:
+            amount = usage.cost
 
-        if usage.cost is not None:
-            return usage.cost
+    if amount is None:
+        return None
 
-    if (header := headers.get("cost-rub")) is not None:
-        return Decimal(header)
-
-    return None
+    try:
+        return ReportedCharge.model_validate({"amount": amount, "currency": "RUB"})
+    except ValidationError:
+        logger.warning("AI Tunnel Vision returned an invalid charge")
+        return None

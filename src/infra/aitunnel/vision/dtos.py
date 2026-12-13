@@ -1,10 +1,4 @@
-from typing import Annotated
-
-from decimal import Decimal
-
-from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt
-
-Quantity = Annotated[Decimal, Field(ge=0, allow_inf_nan=False)]
+from pydantic import BaseModel, ConfigDict, NonNegativeInt
 
 
 class _AiTunnelDTO(BaseModel):
@@ -27,8 +21,9 @@ class ChatCompletionUsage(_AiTunnelDTO):
     prompt_tokens_details: PromptTokensDetails | None = None
     completion_tokens_details: CompletionTokensDetails | None = None
 
-    cost_rub: Quantity | None = None
-    cost: Quantity | None = None
+    # Charge validation happens separately so malformed prices can't discard token metrics.
+    cost_rub: object = None
+    cost: object = None
 
 
 class ChatCompletionMessage(_AiTunnelDTO):

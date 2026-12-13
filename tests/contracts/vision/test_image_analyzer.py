@@ -228,15 +228,6 @@ async def test_invalid_prepared_input_is_never_sent(
     assert not wire.requests
 
 
-class MalformedPriceDiscardedResultError(AssertionError):
-    """Only the known price parsing failure is expected."""
-
-
-@pytest.mark.xfail(
-    strict=True,
-    raises=MalformedPriceDiscardedResultError,
-    reason="Price parsing currently invalidates the entire response",
-)
 @pytest.mark.parametrize(
     ("body", "headers"),
     [
@@ -251,17 +242,14 @@ async def test_malformed_price_leaves_token_consumption_intact(
     prepared_image: PreparedImage,
     body: dict,
     headers: dict[str, str],
+    vision_payload: dict,
 ) -> None:
     wire.response["usage"] = {"prompt_tokens": 13, **body}
     wire.headers.update(headers)
 
-    try:
-        response = await _analyze(implementation, prepared_image)
-    except ProviderError as error:
-        assert error.error_type is ProviderErrorType.INVALID_RESPONSE
-        assert error.code == "invalid_response_payload"
-        raise MalformedPriceDiscardedResultError from error
+    response = await _analyze(implementation, prepared_image)
 
+    assert response.result == VisionResult.model_validate(vision_payload)
     assert response.usage is not None
     assert response.usage.metrics[UsageMetric.INPUT_TOKENS] == 13
     assert response.usage.reported_charge is None

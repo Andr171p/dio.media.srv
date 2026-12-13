@@ -3,7 +3,6 @@
 from decimal import Decimal
 
 import pytest
-from pydantic import ValidationError
 
 from src.application.inference import ReportedCharge, UsageMetric
 from src.infra.aitunnel.vision.builders import map_usage
@@ -64,7 +63,23 @@ def test_reported_charge_uses_provider_precedence_and_exact_decimal(
     assert usage.reported_charge == expected
 
 
-@pytest.mark.parametrize("cost", ["-0.01", "NaN", "Infinity", "invalid"])
-def test_invalid_reported_charge_is_never_accepted(cost: str) -> None:
-    with pytest.raises(ValidationError):
-        ChatCompletionUsage.model_validate({"cost_rub": cost})
+@pytest.mark.parametrize(
+    ("body", "headers"),
+    [
+        ({"cost_rub": "-0.01", "cost": "2"}, {"cost-rub": "3"}),
+        ({"cost": "NaN"}, {}),
+        ({"cost_rub": {"amount": 1}}, {}),
+        ({"cost_rub": True}, {}),
+        ({}, {"cost-rub": "Infinity"}),
+        ({}, {"cost-rub": "invalid"}),
+    ],
+    ids=["negative-with-fallbacks", "nan", "object", "boolean", "infinity-header", "invalid-header"],
+)
+def test_invalid_reported_charge_preserves_token_metrics(
+    body: dict[str, object],
+    headers: dict[str, str],
+) -> None:
+    usage = map_usage(ChatCompletionUsage.model_validate({"prompt_tokens": 13, **body}), headers=headers)
+
+    assert usage.metrics == {UsageMetric.INPUT_IMAGES: 1, UsageMetric.INPUT_TOKENS: 13}
+    assert usage.reported_charge is None
