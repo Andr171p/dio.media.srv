@@ -1,7 +1,74 @@
+from decimal import Decimal
 from pathlib import Path
 
-from src.application.inference import InferenceResponse
+from src.application.imaging.dtos import PreparedImage
+from src.application.inference import InferenceResponse, Usage, UsageMetric
+from src.application.inference.provider_errors import ProviderError
+from src.application.ocr.dtos import OcrResult
 from src.application.transcription.dtos import Transcript, TranscriptionSpec
+
+
+class FakeOcrRecognizer:
+    """Предсказуемый OCR recognizer на границе application protocol."""
+
+    def __init__(
+        self,
+        *,
+        text: str = "DIOS 12345",
+        result: OcrResult | None = None,
+        error: ProviderError | None = None,
+        validation_error: Exception | None = None,
+    ) -> None:
+        self.text = text
+        self.result = result
+        self.error = error
+        self.validation_error = validation_error
+        self.invocation_count = 0
+        self.validate_calls = 0
+        self.last_model: str | None = None
+        self.last_languages: tuple[str, ...] | None = None
+
+    def validate(
+        self,
+        image: PreparedImage,
+        *,
+        model: str,
+        languages: tuple[str, ...],
+    ) -> None:
+        del image
+        self.validate_calls += 1
+        self.last_model = model
+        self.last_languages = languages
+        if self.validation_error is not None:
+            raise self.validation_error
+
+    async def recognize(
+        self,
+        image: PreparedImage,
+        *,
+        model: str,
+        languages: tuple[str, ...],
+    ) -> InferenceResponse[OcrResult]:
+        self.validate(image, model=model, languages=languages)
+        self.invocation_count += 1
+        self.last_model = model
+        self.last_languages = languages
+
+        if self.error is not None:
+            raise self.error
+
+        result = self.result or OcrResult(
+            text=self.text,
+            width=image.width,
+            height=image.height,
+            lines=(),
+        )
+        return InferenceResponse(
+            result=result,
+            model=model,
+            usage=Usage(metrics={UsageMetric.INPUT_IMAGES: Decimal(1)}),
+            provider_request_id="fake-ocr-1",
+        )
 
 
 class FakeSpeechRecognizer:

@@ -1,4 +1,3 @@
-import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
@@ -8,23 +7,17 @@ from ddf.infra.s3 import S3Client, S3Config
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.application.audio import AudioPreparationLimits, VoiceActivityDetector
-from src.application.inference import InferenceCallRepository, InferenceUsageUpdated
-from src.application.inference.scopes import InferenceTransaction, UsagePublisher
 from src.application.transcription import AsyncSpeechRecognizer, SpeechRecognizer
 from src.application.transcription.publication import PublicationTransaction
 from src.infra.aitunnel import AiTunnelConfig, AiTunnelSpeechRecognizer
-from src.infra.database.repositories import SqlAlchemyInferenceCallRepository
 from src.infra.ffmpeg import FFmpegAudioProcessor, MediaToolsConfig
 from src.infra.yandex_cloud.speechkit import SpeechKitConfig
 from src.infra.yandex_cloud.speechkit.asynchronous import SpeechKitAsyncSpeechRecognizer
 
+from .inference import log_inference_usage, make_inference_scope
 from .processing import ProcessingDeps, build_processing_deps
 from .runtime import WorkerRuntime
 from .session import make_session_factory
-
-logger = logging.getLogger(__name__)
-
-type UsagePublisherFactory = Callable[[AsyncSession], UsagePublisher]
 
 # --- process-lifetime (module-level) ---
 
@@ -53,13 +46,6 @@ async_recognizers: dict[str, AsyncSpeechRecognizer] = {
 }
 
 
-async def log_inference_usage(event: InferenceUsageUpdated) -> None:
-    logger.info(
-        "Inference usage update requested",
-        extra={"inference_call_id": str(event.call_id), "inference_revision": event.revision},
-    )
-
-
 @dataclass(frozen=True, slots=True)
 class TranscriptionDeps:
     processing: ProcessingDeps
@@ -73,10 +59,6 @@ class TranscriptionDeps:
     def sessionmaker(self) -> async_sessionmaker[AsyncSession]:
         return self.processing.sessionmaker
 
-    # noinspection PyMethodMayBeStatic
-    def inference_repository(self, session: AsyncSession) -> InferenceCallRepository:
-        return SqlAlchemyInferenceCallRepository(session)
-
     async def close(self) -> None:
         await self._exit_stack.aclose()
 
@@ -85,20 +67,9 @@ class TranscriptionDeps:
 
 runtime = WorkerRuntime[TranscriptionDeps]("transcription_worker_deps")
 get_transcription_deps: Callable[[], TranscriptionDeps] = runtime.get
-# Protocol attr vs field/@property — same runtime shape.
-session_factory = make_session_factory(get_transcription_deps)  # type: ignore[arg-type]
+session_factory = make_session_factory(get_transcription_deps)
 
-
-@asynccontextmanager
-async def inference_scope() -> AsyncIterator[InferenceTransaction]:
-    deps = get_transcription_deps()
-
-    async with session_factory() as session:
-        yield InferenceTransaction(
-            repository=deps.inference_repository(session),
-            publish_usage=log_inference_usage,
-            uow=session,
-        )
+inference_scope = make_inference_scope(session_factory, publish_usage=log_inference_usage)
 
 
 @asynccontextmanager

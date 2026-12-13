@@ -17,8 +17,16 @@ uv run python -m tests.load.harness.run_smoke --start-api
 # Ingestion time-to-ready (нужен ManagedStack)
 uv run python -m tests.load.harness.run_ingestion_smoke
 
-# Processing (нужен stack + simulator)
+# Processing transcription (нужен stack + simulator)
 k6 run tests/load/scenarios/processing-short.js
+
+# Processing OCR (нужен stack + simulator + сгенерированный датасет)
+uv run python -m tests.benchmarks.ocr.generate_dataset
+k6 run tests/load/scenarios/processing-ocr.js
+
+# RapidOCR inference micro-bench (без Temporal; нужны ONNX)
+uv sync --group ocr --group test
+uv run --group ocr --group test python tests/load/bench/ocr_inference.py
 ```
 
 Профили: `tests/load/profiles/{smoke,baseline,soak,stress}.js`.
@@ -39,6 +47,21 @@ SpeechKit: отдельно submit latency и «время до ready» опер
 API RPS / latency / errors; jobs created/completed; e2e job duration; Temporal backlog (Temporal UI / Prometheus); worker RSS; duplicate provider calls (simulator counters).
 
 Локальный мониторинг: `docker compose up` с Prometheus + Grafana (см. `docker/observability`).
+
+## Micro-benches (`tests/load/bench`)
+
+Локальные сравнения реализаций без k6 / полного стека:
+
+```bash
+# multipart sign strategies
+uv run python tests/load/bench/sign_strategies.py
+
+# OCR image preparation: Pillow vs pyvips (нужен --group imaging + libvips)
+uv sync --group imaging --group test
+uv run --group imaging --group test python tests/load/bench/image_preparation.py
+```
+
+Выводы по imaging: [docs/development/image-preparation.md](../../docs/development/image-preparation.md).
 
 ## Важно
 

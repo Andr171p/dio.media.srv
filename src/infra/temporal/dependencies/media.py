@@ -58,7 +58,7 @@ class MediaDeps:
 runtime = WorkerRuntime[MediaDeps]("media_worker_deps")
 get_media_deps = runtime.get
 # Protocol attr vs field/@property — same runtime shape.
-session_factory = make_session_factory(get_media_deps)  # type: ignore[arg-type]
+session_factory = make_session_factory(get_media_deps)
 
 
 async def build_media_deps() -> MediaDeps:

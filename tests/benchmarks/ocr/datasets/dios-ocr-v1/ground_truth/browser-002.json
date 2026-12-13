@@ -1,0 +1,16 @@
+{
+  "text": "Ошибка приложения\nКод ошибки: HTTP-502\nRequest-Id: req-demo-88421\nСообщение: Timeout while calling BillingService\nTrace: BillingClient.GetInvoice → 504 Gateway Timeout",
+  "identifiers": [
+    "HTTP-502",
+    "req-demo-88421"
+  ],
+  "width": 800,
+  "height": 500,
+  "lines": [
+    "Ошибка приложения",
+    "Код ошибки: HTTP-502",
+    "Request-Id: req-demo-88421",
+    "Сообщение: Timeout while calling BillingService",
+    "Trace: BillingClient.GetInvoice → 504 Gateway Timeout"
+  ]
+}

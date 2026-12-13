@@ -1,0 +1,45 @@
+LATIN_CYRILLIC_LANGUAGES = frozenset(
+    [
+        "az",
+        "ba",
+        "be",
+        "bg",
+        "bs",
+        "cs",
+        "cv",
+        "da",
+        "de",
+        "en",
+        "es",
+        "et",
+        "fi",
+        "fr",
+        "hu",
+        "id",
+        "it",
+        "kk",
+        "ky",
+        "lt",
+        "lv",
+        "mt",
+        "nl",
+        "no",
+        "pl",
+        "pt",
+        "ro",
+        "ru",
+        "sah",
+        "sk",
+        "sl",
+        "sr",
+        "sv",
+        "tg",
+        "tr",
+        "tt",
+        "uz",
+    ]
+)
+
+SPECIALIZED_LANGUAGES = frozenset(["ar", "el", "he", "hy", "ja", "ka", "ko", "th", "vi", "zh"])
+
+COMMON_LANGUAGES = frozenset({"en", "ru"})

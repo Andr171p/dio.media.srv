@@ -1,14 +1,12 @@
 """Специфичные для транскрибации операции."""
 
 import time
+from functools import partial
 from uuid import UUID
 
-from ddf.application.utils import get_or_raise_not_found
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
-from src.application.inference import InferenceCall
-from src.application.processing.exceptions import ProcessingSourceUnavailableError
 from src.application.processing.workspace import purge_processing_workspace
 from src.application.transcription import commands, preparation, publication
 from src.application.transcription.dtos import PreparedRecognition, RecognitionResultRef, RecognitionTarget
@@ -16,8 +14,7 @@ from src.application.transcription.exceptions import TranscriptionProviderUnavai
 from src.application.transcription.recognizer import AsyncSpeechRecognizer, SpeechRecognizer
 from src.application.transcription.routing import TranscriptionRoute
 from src.application.transcription.types import RecognitionMode
-from src.domain.assets import PRIMARY_STORAGE_ID, Asset, BlobRef
-from src.domain.processing import ProcessingJob
+from src.domain.assets import PRIMARY_STORAGE_ID
 from src.infra.observability import media_metrics
 from src.infra.temporal.activities.utils import heartbeat_every
 from src.infra.temporal.dependencies.transcription import (
@@ -33,39 +30,18 @@ from src.infra.temporal.dependencies.transcription import (
 from src.infra.temporal.errors import handle_provider_errors
 from src.infra.temporal.names import ActivityName
 
+from ._helpers import load_call, load_job, load_source_blob
 
-async def _load_job(job_id: UUID) -> ProcessingJob:
-    deps = get_transcription_deps()
+_load_job = partial(
+    load_job,
+    get_deps=get_transcription_deps,
+    session_factory=session_factory,
+    expected_operation="transcribe",
+)
 
-    async with session_factory() as session:
-        job = await get_or_raise_not_found(deps.processing.job_repository(session).read, job_id, ProcessingJob)
+_load_source = partial(load_source_blob, get_deps=get_transcription_deps, session_factory=session_factory)
 
-    if job.operation != "transcribe":
-        raise ApplicationError("Unexpected processing operation", type="InvalidProcessingOperation", non_retryable=True)
-
-    return job
-
-
-async def _load_source(job: ProcessingJob) -> BlobRef:
-    deps = get_transcription_deps()
-
-    async with session_factory() as session:
-        asset = await get_or_raise_not_found(deps.processing.asset_repository(session).read, job.asset_id, Asset)
-
-    if not asset.is_ready or asset.scope != job.scope or asset.blob is None:
-        raise ProcessingSourceUnavailableError(asset.id)
-
-    if asset.blob.storage_id != PRIMARY_STORAGE_ID:
-        raise ApplicationError("Unsupported source storage", type="UnsupportedStorage", non_retryable=True)
-
-    return asset.blob
-
-
-async def _load_call(call_id: UUID) -> InferenceCall:
-    deps = get_transcription_deps()
-
-    async with session_factory() as session:
-        return await get_or_raise_not_found(deps.inference_repository(session).get, call_id, InferenceCall)
+_load_call = partial(load_call, session_factory=session_factory)
 
 
 def _direct_recognizer(provider: str) -> SpeechRecognizer:
@@ -91,15 +67,10 @@ async def purge_processing_workspace_activity(job_id: UUID) -> None:
         try:
             await purge_processing_workspace(job_id, storage=storage, multipart_storage=storage)
         except Exception:
-            media_metrics.workspace_purge(
-                outcome="error",
-                duration_ms=(time.perf_counter() - started) * 1000.0,
-            )
+            media_metrics.workspace_purge(outcome="error", duration_ms=(time.perf_counter() - started) * 1000.0)
             raise
-        media_metrics.workspace_purge(
-            outcome="ok",
-            duration_ms=(time.perf_counter() - started) * 1000.0,
-        )
+
+        media_metrics.workspace_purge(outcome="ok", duration_ms=(time.perf_counter() - started) * 1000.0)
 
 
 @activity.defn(name=ActivityName.PREPARE_RECOGNITION_TARGETS)
@@ -120,10 +91,7 @@ async def prepare_recognition_targets(job_id: UUID) -> PreparedRecognition:
             storage=storage,
             limits=deps.limits,
         )
-        media_metrics.prepare_duration(
-            (time.perf_counter() - started) * 1000.0,
-            chunks=len(prepared.targets),
-        )
+        media_metrics.prepare_duration((time.perf_counter() - started) * 1000.0, chunks=len(prepared.targets))
         return prepared
 
 

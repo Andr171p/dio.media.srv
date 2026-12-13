@@ -23,7 +23,7 @@ jobs:
       python-version: '3.14'
       test-suites: '["unit", "integration"]'
       test-hooks-directory: .github/ci
-      check-dependencies: '{"unit":{"groups":"test"},"integration":{"groups":"test"}}'
+      check-dependencies: '{"unit":{"groups":"test imaging ocr"},"integration":{"groups":"test"}}'
       dependency-audit: true
       workflow-audit: true
 

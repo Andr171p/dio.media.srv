@@ -31,8 +31,12 @@ Compose подключает сервисы из `docker/*.docker-compose.yml` �
 ```bash
 # API / media / processing — без VAD
 uv sync
-# transcription / e2e processing — + onnxruntime / Silero
-uv sync --group vad
+# OCR / image preparation — Pillow + pyvips (нужен системный libvips)
+uv sync --group imaging
+# OCR engine
+uv sync --group ocr
+# transcription / e2e — shared ONNX runtime (+ Silero weights отдельно)
+uv sync --group onnx
 
 uv run alembic upgrade head
 
@@ -45,12 +49,14 @@ uv run python -m src.bootstrap.workers core
 uv run python -m src.bootstrap.workers storage
 uv run python -m src.bootstrap.workers security
 # uv run python -m src.bootstrap.workers processing
-# нужен --group vad и SILERO_VAD_MODEL_PATH (см. tests/resources/README.md)
+# нужен --group onnx и SILERO_VAD_MODEL_PATH (см. tests/resources/README.md)
 # uv run python -m src.bootstrap.workers transcription
 uv run python -m src.bootstrap.outbox
 ```
 
 OpenAPI: http://localhost:8000/docs
+
+Для pyvips на Windows: `winget install libvips.libvips` и PATH к `vips-dev-*/bin`. На Linux: пакет `libvips42` (или аналог дистрибутива). Выбор backend и цифры бенча: [image-preparation.md](image-preparation.md).
 
 В Docker/CI тот же entrypoint: `uvicorn src.api:app --host 0.0.0.0 --port 8000 --no-access-log` (без `--reload`).
 
@@ -58,10 +64,10 @@ OpenAPI: http://localhost:8000/docs
 
 Два Docker target’а из одного `Dockerfile`:
 
-| Target | Назначение | VAD / onnxruntime / Silero weights |
+| Target | Назначение | Extra groups / system deps |
 |---|---|---|
 | `api` (default) | API, media/processing/security workers, outbox, миграции | нет |
-| `transcription` | только transcription worker | да (`ffmpeg` + `/models/silero_vad.onnx`) |
+| `transcription` | только transcription worker | `--group onnx` + `ffmpeg` + `/models/silero_vad.onnx` |
 
 ```bash
 # API / общие workers (default stage)

@@ -21,6 +21,49 @@ LIVE_ACCURATE_MODEL_PROVIDER = "yandex_cloud"
 LIVE_ACCURATE_MODEL_ID = "general"
 
 
+def _configure_providers(providers: ProviderMode) -> None:
+    if providers == "simulator":
+        # Never leak real paid credentials into managed e2e/load.
+        os.environ["AITUNNEL_BASE_URL"] = f"{SIMULATOR_BASE_URL}/v1"
+        os.environ["AITUNNEL_API_KEY"] = E2E_PROVIDER_API_KEY
+        os.environ["SPEECHKIT_STT_URL"] = SIMULATOR_BASE_URL
+        os.environ["SPEECHKIT_OPERATIONS_URL"] = SIMULATOR_BASE_URL
+        os.environ["SPEECHKIT_API_KEY"] = E2E_PROVIDER_API_KEY
+        os.environ.setdefault("SPEECHKIT_FOLDER_ID", "e2e-folder")
+        os.environ.setdefault("TRANSCRIPTION_FAST_MODEL__PROVIDER", "aitunnel")
+        os.environ.setdefault("TRANSCRIPTION_FAST_MODEL__ID", "whisper-1")
+        os.environ.setdefault("TRANSCRIPTION_ACCURATE_MODEL__PROVIDER", "yandex_cloud")
+        os.environ.setdefault("TRANSCRIPTION_ACCURATE_MODEL__ID", "general")
+        # OCR e2e без ONNX/платного Yandex: оба режима через HTTP-симулятор.
+        os.environ["YANDEX_OCR_ENDPOINT"] = f"{SIMULATOR_BASE_URL}/ocr/v1/recognizeText"
+        os.environ["YANDEX_OCR_API_KEY"] = E2E_PROVIDER_API_KEY
+        os.environ.setdefault("YANDEX_OCR_FOLDER_ID", "e2e-folder")
+        os.environ.setdefault("OCR_FAST_MODEL__PROVIDER", "yandex_cloud")
+        os.environ.setdefault("OCR_FAST_MODEL__ID", "page")
+        os.environ.setdefault("OCR_ACCURACY_MODEL__PROVIDER", "yandex_cloud")
+        os.environ.setdefault("OCR_ACCURACY_MODEL__ID", "page")
+    else:
+        # Drop simulator overrides left over from a prior apply in this process.
+        for key, production in (
+            ("AITUNNEL_BASE_URL", "https://api.aitunnel.ru/v1"),
+            ("SPEECHKIT_STT_URL", "https://stt.api.cloud.yandex.net"),
+            ("SPEECHKIT_OPERATIONS_URL", "https://operation.api.cloud.yandex.net"),
+            ("YANDEX_OCR_ENDPOINT", "https://ai.api.cloud.yandex.net/ocr/v1/recognizeText"),
+        ):
+            current = os.getenv(key, "")
+            if not current or SIMULATOR_HOST in current or "localhost" in current or f":{SIMULATOR_PORT}" in current:
+                os.environ[key] = production
+
+        os.environ.setdefault("TRANSCRIPTION_FAST_MODEL__PROVIDER", LIVE_FAST_MODEL_PROVIDER)
+        os.environ.setdefault("TRANSCRIPTION_FAST_MODEL__ID", LIVE_FAST_MODEL_ID)
+        os.environ.setdefault("TRANSCRIPTION_ACCURATE_MODEL__PROVIDER", LIVE_ACCURATE_MODEL_PROVIDER)
+        os.environ.setdefault("TRANSCRIPTION_ACCURATE_MODEL__ID", LIVE_ACCURATE_MODEL_ID)
+        os.environ.setdefault("OCR_FAST_MODEL__PROVIDER", "rapidocr")
+        os.environ.setdefault("OCR_FAST_MODEL__ID", "ppocrv5-eslav-mobile-r1")
+        os.environ.setdefault("OCR_ACCURACY_MODEL__PROVIDER", "yandex_cloud")
+        os.environ.setdefault("OCR_ACCURACY_MODEL__ID", "page")
+
+
 def apply_e2e_env(*, providers: ProviderMode | None = None) -> None:
     """Loads ``.env`` and applies local-compose overrides.
 
@@ -64,38 +107,17 @@ def apply_e2e_env(*, providers: ProviderMode | None = None) -> None:
             "http://localhost:9000",
         )
 
-    if providers == "simulator":
-        # Never leak real paid credentials into managed e2e/load.
-        os.environ["AITUNNEL_BASE_URL"] = f"{SIMULATOR_BASE_URL}/v1"
-        os.environ["AITUNNEL_API_KEY"] = E2E_PROVIDER_API_KEY
-        os.environ["SPEECHKIT_STT_URL"] = SIMULATOR_BASE_URL
-        os.environ["SPEECHKIT_OPERATIONS_URL"] = SIMULATOR_BASE_URL
-        os.environ["SPEECHKIT_API_KEY"] = E2E_PROVIDER_API_KEY
-        os.environ.setdefault("SPEECHKIT_FOLDER_ID", "e2e-folder")
-        os.environ.setdefault("TRANSCRIPTION_FAST_MODEL__PROVIDER", "aitunnel")
-        os.environ.setdefault("TRANSCRIPTION_FAST_MODEL__ID", "whisper-1")
-        os.environ.setdefault("TRANSCRIPTION_ACCURATE_MODEL__PROVIDER", "yandex_cloud")
-        os.environ.setdefault("TRANSCRIPTION_ACCURATE_MODEL__ID", "general")
-    else:
-        # Drop simulator overrides left over from a prior apply in this process.
-        for key, production in (
-            ("AITUNNEL_BASE_URL", "https://api.aitunnel.ru/v1"),
-            ("SPEECHKIT_STT_URL", "https://stt.api.cloud.yandex.net"),
-            ("SPEECHKIT_OPERATIONS_URL", "https://operation.api.cloud.yandex.net"),
-        ):
-            current = os.getenv(key, "")
-            if not current or SIMULATOR_HOST in current or "localhost" in current or f":{SIMULATOR_PORT}" in current:
-                os.environ[key] = production
+    _configure_providers(providers)
 
-        os.environ.setdefault("TRANSCRIPTION_FAST_MODEL__PROVIDER", LIVE_FAST_MODEL_PROVIDER)
-        os.environ.setdefault("TRANSCRIPTION_FAST_MODEL__ID", LIVE_FAST_MODEL_ID)
-        os.environ.setdefault("TRANSCRIPTION_ACCURATE_MODEL__PROVIDER", LIVE_ACCURATE_MODEL_PROVIDER)
-        os.environ.setdefault("TRANSCRIPTION_ACCURATE_MODEL__ID", LIVE_ACCURATE_MODEL_ID)
-
-    # Accept transcribe jobs in API.
+    # Accept processing jobs in API.
     os.environ["PROCESSING_ENABLED"] = "true"
-    os.environ["PROCESSING_ENABLED_OPERATIONS"] = '["transcribe"]'
+    os.environ["PROCESSING_ENABLED_OPERATIONS"] = '["transcribe","ocr"]'
+    os.environ.setdefault("PROCESSING_MAX_SOURCE_SIZE_BYTES", str(16 * 1024 * 1024))
 
     # Silero VAD ONNX (committed under tests/resources; override via env if needed).
     default_vad = ROOT / "tests" / "resources" / "models" / "silero_vad.onnx"
     os.environ.setdefault("SILERO_VAD_MODEL_PATH", str(default_vad))
+
+    # RapidOCR ONNX (local scratch under .models/; download via ModelScope if missing).
+    default_rapid = ROOT / ".models" / "rapidocr"
+    os.environ.setdefault("RAPID_OCR_MODEL_DIR", str(default_rapid))

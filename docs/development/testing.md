@@ -55,12 +55,15 @@ tests/
 │   ├── factories/
 │   ├── fakes/
 │   ├── clients/            # HTTP media_client, eventually
-│   ├── provider_simulator/ # Service virtualization AI Tunnel / SpeechKit
+│   ├── provider_simulator/ # AI Tunnel / SpeechKit / Yandex OCR
 │   └── assertions/
 ├── fixtures/
 ├── resources/
+│   └── temporal/histories/ # Replay fixtures (ocr/, transcription/)
+├── contracts/              # Переиспользуемые provider contracts (ocr/)
 ├── unit/
 ├── integration/
+├── temporal/replay/
 ├── e2e/
 │   ├── assets/
 │   └── processing/

@@ -161,6 +161,7 @@ docstring-code-format = true
 
 [tool.mypy]
 python_version = "3.14"
+enable_incomplete_feature = ["TypeForm"]
 files = ["src"]
 mypy_path = "."
 explicit_package_bases = true
@@ -211,6 +212,18 @@ ignore_names = [
 
 [dependency-groups]
 dev = ["mypy>=1.20.2,<2", "ruff>=0.17.6,<1"]
+imaging = [
+    "pillow>=13.0.0",
+    "pyvips>=3.0.0",
+    "pyvips-binary; sys_platform == 'win32'",
+]
+ocr = [
+    "rapidocr==3.10.1",
+]
+onnx = [
+    "numpy>=2.5.5",
+    "onnxruntime>=1.32.0",
+]
 test = [
     "asgi-lifespan>=2.1.0",
     "httpx>=0.29.0",
@@ -221,10 +234,6 @@ test = [
     "pytest-cov>=7.1.0",
     "pytest-mock>=3.17.0",
     "testcontainers[postgres]>=4.15.0",
-]
-vad = [
-    "numpy>=2.5.5",
-    "onnxruntime>=1.32.0",
 ]
 
 # ---------------------------------------------------------------------------
