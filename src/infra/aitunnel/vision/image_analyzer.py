@@ -39,9 +39,7 @@ def _validate_image(image: PreparedImage) -> None:
         raise UnsupportedVisionInputError("Invalid image dimensions")
 
     if len(image.content) > MAX_IMAGE_BYTES:
-        raise UnsupportedVisionInputError(
-            "Image exceeds maximum input size"
-        )
+        raise UnsupportedVisionInputError("Image exceeds maximum input size")
 
     if image.width * image.height > MAX_IMAGE_PIXELS:
         raise UnsupportedVisionInputError("Image exceeds maximum pixel count")
