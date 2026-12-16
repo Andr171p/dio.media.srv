@@ -1,6 +1,8 @@
 from pydantic import Field, HttpUrl, PositiveFloat, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+AITUNNEL_PROVIDER = "aitunnel"
+
 
 class AiTunnelConfig(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="AITUNNEL_")

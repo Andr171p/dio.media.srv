@@ -6,3 +6,4 @@ TRANSCRIPTION_TASK_QUEUE = "media.transcription"  # Расшифровка ау�
 
 OCR_LOCAL_TASK_QUEUE = "media.ocr.local"  # CPU-bound OCR через ONNX
 OCR_CLOUD_TASK_QUEUE = "media.ocr.cloud"  # I/O-bound OCR через Yandex
+VISION_TASK_QUEUE = "media.vision"  # Анализ изображений через AI Tunnel

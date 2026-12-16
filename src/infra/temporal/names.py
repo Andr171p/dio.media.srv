@@ -43,6 +43,12 @@ class ActivityName:
     STAGE_OCR = "media.ocr.stage"
     PUBLISH_OCR = "media.ocr.publish"
 
+    # Vision
+    ANALYZE_IMAGE = "media.vision.analyze_image"
+    FINALIZE_VISION = "media.vision.finalize"
+    STAGE_VISION = "media.vision.stage"
+    PUBLISH_VISION = "media.vision.publish"
+
 
 class WorkflowName:
     DELETION = "media.asset.deletion"
@@ -50,3 +56,4 @@ class WorkflowName:
     INGESTION = "media.asset.ingestion"
     TRANSCRIPTION = "media.processing.transcription"
     OCR = "media.processing.ocr"
+    VISION = "media.processing.vision"

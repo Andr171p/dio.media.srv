@@ -38,10 +38,14 @@ def _configure_providers(providers: ProviderMode) -> None:
         os.environ["YANDEX_OCR_ENDPOINT"] = f"{SIMULATOR_BASE_URL}/ocr/v1/recognizeText"
         os.environ["YANDEX_OCR_API_KEY"] = E2E_PROVIDER_API_KEY
         os.environ.setdefault("YANDEX_OCR_FOLDER_ID", "e2e-folder")
-        os.environ.setdefault("OCR_FAST_MODEL__PROVIDER", "yandex_cloud")
-        os.environ.setdefault("OCR_FAST_MODEL__ID", "page")
-        os.environ.setdefault("OCR_ACCURACY_MODEL__PROVIDER", "yandex_cloud")
-        os.environ.setdefault("OCR_ACCURACY_MODEL__ID", "page")
+        for mode in ("FAST", "ACCURACY"):
+            os.environ[f"OCR_{mode}_MODEL__PROVIDER"] = "yandex_cloud"
+            os.environ[f"OCR_{mode}_MODEL__ID"] = "page"
+        for mode, side, tokens in (("FAST", 1280, 384), ("BALANCED", 1920, 768), ("ACCURACY", 2560, 1536)):
+            os.environ[f"VISION_{mode}__MODEL__PROVIDER"] = "aitunnel"
+            os.environ[f"VISION_{mode}__MODEL__ID"] = "gemini-3.5-flash-lite"
+            os.environ[f"VISION_{mode}__MAX_IMAGE_SIDE"] = str(side)
+            os.environ[f"VISION_{mode}__MAX_OUTPUT_TOKENS"] = str(tokens)
     else:
         # Drop simulator overrides left over from a prior apply in this process.
         for key, production in (
@@ -111,7 +115,7 @@ def apply_e2e_env(*, providers: ProviderMode | None = None) -> None:
 
     # Accept processing jobs in API.
     os.environ["PROCESSING_ENABLED"] = "true"
-    os.environ["PROCESSING_ENABLED_OPERATIONS"] = '["transcribe","ocr"]'
+    os.environ["PROCESSING_ENABLED_OPERATIONS"] = '["transcribe","ocr","vision"]'
     os.environ.setdefault("PROCESSING_MAX_SOURCE_SIZE_BYTES", str(16 * 1024 * 1024))
 
     # Silero VAD ONNX (committed under tests/resources; override via env if needed).

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import threading
 import time
 from dataclasses import dataclass, field
@@ -29,6 +30,8 @@ class KeyState:
     operations: dict[str, OperationState] = field(default_factory=dict)
     # When RESPONSE_LOST: accept submit but never complete / return empty once.
     lost_response_ids: set[str] = field(default_factory=set)
+    last_vision_request: dict[str, object] | None = None
+    vision_release: asyncio.Event = field(default_factory=asyncio.Event)
 
 
 class SimulatorState:
@@ -61,6 +64,10 @@ class SimulatorState:
             state = self._key_state(api_key)
             if scenario is not None:
                 state.scenario = scenario
+                if scenario is ProviderScenario.PAUSED:
+                    state.vision_release.clear()
+                else:
+                    state.vision_release.set()
             if latency is not None:
                 state.latency = latency
             return state
@@ -76,6 +83,7 @@ class SimulatorState:
                 "poll_count": state.poll_count,
                 "collect_count": state.collect_count,
                 "operations": len(state.operations),
+                "last_vision_request": state.last_vision_request,
             }
 
     def begin_request(self, api_key: str) -> KeyState:
@@ -123,6 +131,10 @@ class SimulatorState:
     def mark_collect(self, api_key: str) -> None:
         with self._lock:
             self._key_state(api_key).collect_count += 1
+
+    def record_vision_request(self, api_key: str, request: dict[str, object]) -> None:
+        with self._lock:
+            self._key_state(api_key).last_vision_request = request
 
 
 STATE = SimulatorState()

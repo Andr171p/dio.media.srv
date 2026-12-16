@@ -7,8 +7,10 @@ class ProviderScenario(StrEnum):
     RATE_LIMITED = "rate_limited"
     UNAVAILABLE = "unavailable"
     INVALID_RESPONSE = "invalid_response"
+    TRUNCATED_RESPONSE = "truncated_response"
     OPERATION_FAILED = "operation_failed"
     RESPONSE_LOST = "response_lost"
+    PAUSED = "paused"
 
 
 class LatencyProfile(StrEnum):

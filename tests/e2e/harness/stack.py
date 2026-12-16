@@ -235,6 +235,11 @@ class ManagedStack:
                 otel_service=f"media-workers-ocr-cloud{suffix}",
             )
         self._spawn(
+            [sys.executable, "-m", "src.bootstrap.workers", "vision"],
+            "workers-vision.log",
+            otel_service="media-workers-vision",
+        )
+        self._spawn(
             [sys.executable, "-m", "tests.e2e.harness.relay"],
             "relay.log",
             otel_service="media-outbox-relay",

@@ -157,8 +157,11 @@ class PyVipsImagePreparer:
         self._slots = asyncio.BoundedSemaphore(config.max_concurrent_preparations)
         _configure_vips_cache(config)
 
-    async def prepare(self, content: bytes, /) -> PreparedImage:
+    async def prepare(self, content: bytes, /, *, max_side: int | None = None) -> PreparedImage:
         _validate_input(content, self._config)
+
+        if max_side is not None and max_side < 1:
+            raise ValueError("Maximum image side must be positive")
 
         await self._slots.acquire()
 
@@ -166,7 +169,7 @@ class PyVipsImagePreparer:
             loop = asyncio.get_running_loop()
             context = copy_context()
 
-            future = loop.run_in_executor(self._executor, context.run, self._prepare_sync, content)
+            future = loop.run_in_executor(self._executor, context.run, self._prepare_sync, content, max_side)
         except BaseException:
             self._slots.release()
             raise
@@ -181,7 +184,7 @@ class PyVipsImagePreparer:
         if not future.cancelled():
             future.exception()
 
-    def _prepare_sync(self, content: bytes) -> PreparedImage:
+    def _prepare_sync(self, content: bytes, max_side: int | None) -> PreparedImage:
         try:
             image = pyvips.Image.new_from_buffer(content, "", access="sequential")
         except pyvips.Error as exc:
@@ -193,6 +196,10 @@ class PyVipsImagePreparer:
 
         try:
             prepared = _normalize_image(image, self._config)
+            longest_side = max(prepared.width, prepared.height)
+            if max_side is not None and longest_side > max_side:
+                prepared = prepared.resize(max_side / longest_side)
+
             encoded = _encode_png(prepared, self._config)
         except pyvips.Error as exc:
             raise InvalidImageError("Failed to process image") from exc

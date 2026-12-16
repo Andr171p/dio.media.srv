@@ -18,7 +18,7 @@
 
 - [x] OCR unit tests (`tests/unit/application/ocr`)
 - [x] Imaging preparation tests (`tests/unit/imaging`)
-- [x] Provider contract tests (`tests/contracts/ocr`)
+- [x] Provider contract tests (`tests/unit/contracts/ocr`)
 - [x] Yandex adapter + HTTP simulator
 - [x] RapidOCR mapping unit tests
 - [x] Application integration INT-сценарии

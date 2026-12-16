@@ -17,6 +17,7 @@ WORKER_NAMES: Sequence[str] = (
     "transcription",
     "ocr-local",
     "ocr-cloud",
+    "vision",
 )
 
 
@@ -104,6 +105,11 @@ async def run_worker(name: str) -> None:
             from .ocr import run_ocr_cloud_worker
 
             await run_ocr_cloud_worker(client)
+
+        case "vision":
+            from .vision import run_vision_worker
+
+            await run_vision_worker(client)
 
         case _:
             known = ", ".join(WORKER_NAMES)

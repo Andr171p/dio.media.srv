@@ -67,3 +67,16 @@ uv run --group imaging --group test python tests/load/bench/image_preparation.py
 
 - Уникальные asset/params на итерацию — иначе fingerprint reuse превратит load в чтение готовых jobs.
 - Не измеряем скорость реальных моделей (это `tests/benchmarks`).
+
+## Vision и смешанный OCR/Vision
+
+При поднятом compose используйте managed simulation stack и установленные k6, libvips и тестовые зависимости. Короткий прогон Vision и длительный смешанный прогон запускаются одной командой с разными параметрами:
+
+```bash
+uv run --group test --group imaging --group onnx python -m tests.load.harness.run_ocr_load_session \
+  --image-operations vision --rate 1 --duration 30s
+uv run --group test --group imaging --group onnx python -m tests.load.harness.run_ocr_load_session \
+  --image-operations mixed --rate 2 --duration 30m
+```
+
+Сессия проверяет успешность job, p95, dropped iterations и число HTTP-вызовов симулятора. Для стенда с большей задержкой доступна настройка `IMAGE_PREALLOCATED_VUS`. CSV и JSON в `tests/load/harness/reports/` сохраняют RSS workers Vision, OCR и фоновых процессов.
