@@ -1,4 +1,4 @@
-from typing import Final
+from typing import Final, cast
 
 import asyncio
 from collections.abc import Buffer
@@ -173,7 +173,14 @@ def _convert_to_srgb(image: Image.Image, icc_profile: bytes | None, config: Pill
 
     try:
         with BytesIO(icc_profile) as source_profile:
-            return ImageCms.profileToProfile(image, source_profile, ImageCms.createProfile("sRGB"), outputMode="RGB")
+            converted = ImageCms.profileToProfile(
+                image,
+                source_profile,
+                ImageCms.createProfile("sRGB"),
+                outputMode="RGB",
+            )
+            # Pillow only returns None for in-place conversions.
+            return cast(Image.Image, converted)
 
     except ImageCms.PyCMSError as exc:
         raise InvalidImageError("Failed to convert image color profile") from exc
