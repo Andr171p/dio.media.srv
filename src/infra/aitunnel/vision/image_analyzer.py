@@ -133,7 +133,7 @@ class AiTunnelImageAnalyzer:
             timeout=config.timeout,
             max_retries=0,
         )
-        self._slots = asyncio.BoundedSemaphore(max_concurrent_requests,)
+        self._slots = asyncio.BoundedSemaphore(max_concurrent_requests)
 
     # noinspection PyMethodMayBeStatic
     def validate(self, image: PreparedImage, *, model: str, language: str) -> None:
