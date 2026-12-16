@@ -15,8 +15,8 @@
 ## Команды проверки
 
 ```bash
-uv run --group test --group imaging pytest tests/unit/application/vision tests/unit/infra/aitunnel/vision tests/unit/imaging/test_vision_preparation.py tests/contracts/vision
-uv run --group test pytest tests/integration/vision tests/integration/temporal/test_direct_processing_workflow.py tests/temporal/replay/test_vision_replay.py
+uv run --group test --group imaging pytest tests/unit/application/vision tests/unit/infra/aitunnel/vision tests/unit/imaging/test_vision_preparation.py tests/unit/contracts/vision
+uv run --group test pytest tests/integration/vision tests/integration/temporal/test_direct_processing_workflow.py tests/integration/temporal/replay/test_vision_replay.py
 uv run --group test --group imaging --group onnx pytest tests/e2e/processing/test_vision.py
 MEDIA_LIVE=1 uv run --group test --group imaging pytest tests/live/test_aitunnel_vision_smoke.py
 ```

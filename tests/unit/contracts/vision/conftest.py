@@ -13,7 +13,7 @@ from pydantic import SecretStr
 from src.application.imaging.dtos import PreparedImage
 from src.infra.aitunnel.config import AiTunnelConfig
 from src.infra.aitunnel.vision import image_analyzer
-from tests.contracts.vision.http_exchange import AnalyzerContract, WireExchange
+from tests.unit.contracts.vision.http_exchange import AnalyzerContract, WireExchange
 
 
 @pytest.fixture

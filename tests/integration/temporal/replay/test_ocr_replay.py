@@ -12,7 +12,7 @@ import pytest
 
 pytestmark = [pytest.mark.integration, pytest.mark.replay]
 
-HISTORIES = Path(__file__).resolve().parents[2] / "resources" / "temporal" / "histories" / "ocr"
+HISTORIES = Path(__file__).resolve().parents[3] / "resources" / "temporal" / "histories" / "ocr"
 
 
 @pytest.mark.asyncio

@@ -11,7 +11,7 @@ from src.infra.temporal.workflows.vision import VisionWorkflow
 
 pytestmark = [pytest.mark.integration, pytest.mark.replay]
 
-HISTORIES = Path(__file__).resolve().parents[2] / "resources" / "temporal" / "histories" / "vision"
+HISTORIES = Path(__file__).resolve().parents[3] / "resources" / "temporal" / "histories" / "vision"
 
 
 @pytest.mark.parametrize("scenario", ["success", "publication-retry", "cancelled"])

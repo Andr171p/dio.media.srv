@@ -60,10 +60,10 @@ tests/
 ├── fixtures/
 ├── resources/
 │   └── temporal/histories/ # Replay fixtures (ocr/, transcription/)
-├── contracts/              # Переиспользуемые provider contracts (ocr/)
 ├── unit/
+│   └── contracts/         # Контракты провайдеров OCR и Vision
 ├── integration/
-├── temporal/replay/
+│   └── temporal/replay/
 ├── e2e/
 │   ├── assets/
 │   └── processing/
@@ -127,7 +127,7 @@ uv run pytest tests/unit
 uv run pytest tests/integration -m "not live_provider"
 
 # Контракты провайдеров и replay сохранённых workflow
-uv run pytest tests/contracts tests/temporal/replay
+uv run pytest tests/unit/contracts tests/integration/temporal/replay
 
 # E2E (нужен docker compose: postgres, temporal, s3)
 uv run pytest tests/e2e -m e2e
@@ -144,7 +144,7 @@ uv run pytest tests/unit tests/integration \
   --cov-report=term-missing
 ```
 
-Default CI запускает `unit`, `integration`, `contracts` и `temporal`.
+Default CI запускает `unit` с контрактами провайдеров и `integration` с Temporal replay.
 
 E2E / load / live / benchmarks — отдельные прогоны. Без `MEDIA_LIVE=1` live-тесты skip.
 
