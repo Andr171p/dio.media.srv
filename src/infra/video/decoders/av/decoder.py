@@ -1,0 +1,511 @@
+"""
+Основные зависимости и компоненты: PyAV + NumPy + PyVips
+
+Синхронная реализация: потоковый итератор, весь цикл декодирования выполняется в выделенном executor,
+так как PyAV работает с синхронным FFmpeg.
+
+Основные требования к реализации:
+- Не загружать видео или все его кадры в оперативную память.
+- Использовать PTS и time base вместо вычисления времени через FPS.
+- Поддерживать обработку заданного временного диапазона.
+- Создавать уменьшенные RGB-signatures только для кадров-кандидатов.
+- Кодировать полноценное изображение только после решения FrameSelector.
+- Корректно освобождать native resources даже при досрочном завершении итерации.
+- Контролировать размеры кадров, количество декодированных кадров и отмену операции.
+
+В реализацию заложено несколько существенных оптимизаций:
+- Streaming iterator. Память не растёт пропорционально длительности видео.
+- Keyframe seek. Не требуется декодировать всю запись перед нужным фрагментом.
+- Timestamp filtering до RGB conversion. Промежуточные кадры не преобразуются в RGB.
+- Thumbnail signatures. Минимизация затрат change detection
+- Lazy materialization. PNG создаётся только для выбранных кадров.
+- Reformatter reuse. Меньше пересозданий native scaling context.
+- PNG compression 1. Меньше CPU на кодирование.
+- Bounded decoder threads. Контролируемая нагрузка на Kubernetes node.
+- Expiring candidates. Защита от накопления native frames.
+"""
+
+from collections.abc import Callable, Generator, Iterator
+from contextlib import ExitStack, closing, contextmanager
+from dataclasses import dataclass
+from fractions import Fraction
+from pathlib import Path
+from struct import unpack
+
+import av
+import numpy as np
+import pyvips
+from av.container import InputContainer
+from av.sidedata.sidedata import Type as SideDataType
+from av.stream import Disposition
+from av.video.frame import VideoFrame
+from av.video.reformatter import VideoReformatter
+from av.video.stream import VideoStream
+from numpy.typing import NDArray
+
+from src.application.imaging.dtos import PreparedImage
+from src.application.video.decoder import FrameCandidate
+from src.application.video.dtos import FrameSignature
+from src.application.video.exceptions import (
+    FrameMaterializationError,
+    InvalidVideoError,
+    InvalidVideoTimestampError,
+    UnsupportedVideoError,
+    VideoDecodingCancelledError,
+    VideoDecodingError,
+    VideoLimitExceededError,
+)
+from src.application.video.timestamps import normalize_timestamp_ms
+
+from .config import PyAvConfig
+
+_ALLOWED_FORMATS = "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,mpegts"
+
+# FFmpeg AVColorTransferCharacteristic: SMPTE ST 2084 (PQ), ARIB STD-B67 (HLG).
+_HDR_TRANSFER_CHARACTERISTICS = frozenset({16, 18})
+
+_DISPLAY_MATRIX_BYTES = 36
+
+
+def _check_cancelled(cancelled: Callable[[], bool] | None) -> None:
+    if cancelled is not None and cancelled():
+        raise VideoDecodingCancelledError("Video decoding was cancelled")
+
+
+def _fit_size(width: int, height: int, *, max_side: int) -> tuple[int, int]:
+    """Уменьшает изображение без изменения пропорций."""
+
+    longest = max(width, height)
+
+    if longest <= max_side:
+        return width, height
+
+    return max(1, width * max_side // longest), max(1, height * max_side // longest)
+
+
+def _validate_dimensions(width: int, height: int, config: PyAvConfig) -> None:
+    if width <= 0 or height <= 0:
+        raise InvalidVideoError("Invalid video frame dimensions")
+
+    if max(width, height) > config.max_frame_side:
+        raise VideoLimitExceededError("Video frame side exceeds configured limit")
+
+    if width * height > config.max_frame_pixels:
+        raise VideoLimitExceededError("Video frame pixel count exceeds configured limit")
+
+
+def _resolve_stream(container: InputContainer, stream_index: int) -> VideoStream:
+    for stream in container.streams.video:
+        if stream.index != stream_index:
+            continue
+
+        if stream.disposition & Disposition.attached_pic:
+            raise UnsupportedVideoError("Attached picture is not a video track")
+
+        return stream
+
+    raise InvalidVideoError(f"Video stream {stream_index} was not found")
+
+
+@dataclass(frozen=True, slots=True)
+class _FrameGeometry:
+    """Private DTO для разрешения внутренней геометрии."""
+
+    width: int
+    height: int
+
+    quarter_turns: int
+
+    @property
+    def display_size(self) -> tuple[int, int]:
+        return (self.height, self.width) if self.quarter_turns % 2 else (self.width, self.height)
+
+
+def _resolve_rotation(frame: VideoFrame) -> int:
+    """Количество поворотов против часовой стрелки."""
+
+    matrix = frame.side_data.get(SideDataType.DISPLAYMATRIX)
+
+    if matrix is not None:
+        raw = bytes(matrix)
+
+        if len(raw) != _DISPLAY_MATRIX_BYTES:
+            raise UnsupportedVideoError("Invalid display matrix")
+
+        a, b, u, c, d, v, _, _, w = unpack("=9i", raw)
+
+        unit = 1 << 16
+
+        # Поддерживаем обычные повороты на 90 градусов.
+        # Reflection, shear и perspective не игнорируем.
+        supported = {(unit, 0, 0, unit), (0, unit, -unit, 0), (-unit, 0, 0, -unit), (0, -unit, unit, 0)}
+
+        if (a, b, c, d) not in supported or u != 0 or v != 0 or w != 1 << 30:
+            raise UnsupportedVideoError("Unsupported video display transformation")
+
+    rotation = frame.rotation
+
+    if rotation % 90:
+        raise UnsupportedVideoError("Unsupported video rotation")
+
+    return (rotation // 90) % 4
+
+
+def _resolve_geometry(frame: VideoFrame, *, sample_aspect_ratio: Fraction, config: PyAvConfig) -> _FrameGeometry:
+    """Выполняет разрешение и нормализацию геометрии кадра.
+
+    У видео есть одна особенность: физические размеры декодированного кадра могут
+    отличаться от его отображаемых пропорций.
+    Кроме того, видео со смартфона может физически иметь горизонтальные размеры,
+    но содержать display rotation на 90 градусов.
+
+    PyAV предоставляет rotation metadata, однако преобразование кадра в RGB
+    само по себе не гарантирует автоматического применения этой ориентации.
+    """
+
+    _validate_dimensions(frame.width, frame.height, config)
+
+    if sample_aspect_ratio <= 0:
+        raise InvalidVideoError("Invalid sample aspect ratio")
+
+    width = max(1, round(frame.width * sample_aspect_ratio))
+    height = frame.height
+
+    _validate_dimensions(width, height, config)
+
+    return _FrameGeometry(width=width, height=height, quarter_turns=_resolve_rotation(frame))
+
+
+def _render_rgb(
+    frame: VideoFrame,
+    geometry: _FrameGeometry,
+    *,
+    reformatter: VideoReformatter,
+    max_side: int,
+    threads: int,
+) -> NDArray[np.uint8]:
+    """Выполняет преобразование в RGB.
+
+    Количество потоков намеренно ограниченно, так как native scaler может самостоятельно
+    попытаться использовать все доступные процессоры, что нежелательно в Kubernetes.
+    """
+
+    width, height = _fit_size(geometry.width, geometry.height, max_side=max_side)
+
+    resized = reformatter.reformat(
+        frame,
+        width=width,
+        height=height,
+        format="rgb24",
+        interpolation="AREA",
+        threads=threads,
+    )
+
+    rgb = resized.to_ndarray()
+
+    if geometry.quarter_turns:
+        rgb = np.rot90(rgb, k=geometry.quarter_turns)
+
+    return rgb
+
+
+def _build_signature(
+    frame: VideoFrame,
+    geometry: _FrameGeometry,
+    *,
+    reformatter: VideoReformatter,
+    thumbnail_side: int,
+    threads: int,
+) -> FrameSignature:
+    rgb = _render_rgb(frame, geometry, reformatter=reformatter, max_side=thumbnail_side, threads=threads)
+
+    height, width, _ = rgb.shape
+    source_width, source_height = geometry.display_size
+
+    return FrameSignature(
+        width=width,
+        height=height,
+        source_width=source_width,
+        source_height=source_height,
+        rgb=rgb.tobytes(),
+    )
+
+
+def _materialize_frame(
+    frame: VideoFrame,
+    geometry: _FrameGeometry,
+    *,
+    reformatter: VideoReformatter,
+    config: PyAvConfig,
+) -> PreparedImage:
+    rgb = _render_rgb(
+        frame,
+        geometry,
+        reformatter=reformatter,
+        max_side=max(geometry.width, geometry.height),
+        threads=config.reformat_threads,
+    )
+
+    height, width, _ = rgb.shape
+
+    try:
+        image = pyvips.Image.new_from_memory(
+            rgb.tobytes(),
+            width,
+            height,
+            3,
+            "uchar",
+        ).copy(interpretation="srgb")
+
+        content = image.pngsave_buffer(compression=config.png_compression)
+
+    except pyvips.Error:
+        raise FrameMaterializationError("Failed to encode video frame") from None
+
+    if len(content) > config.max_image_bytes:
+        raise VideoLimitExceededError("Encoded frame exceeds configured byte limit")
+
+    return PreparedImage(content=content, mime_type="image/png", width=width, height=height)
+
+
+@contextmanager
+def _frame_candidate(
+    frame: VideoFrame,
+    *,
+    timestamp_ms: int,
+    signature: FrameSignature,
+    geometry: _FrameGeometry,
+    reformatter: VideoReformatter,
+    config: PyAvConfig,
+    cancelled: Callable[[], bool] | None,
+) -> Iterator[FrameCandidate]:
+    """Управление временем жизни candidate.
+
+    Нужен для того, чтобы вызывающий код не удерживал native frame в памяти.
+    Контекстный менеджер явно ограничивает lifetime кадра. После перехода к следующему элементу
+    callback становится недействительным и больше не удерживает frame.
+
+    Такой подход даёт дополнительную защиту от случайного накопления native allocations.
+    """
+
+    active_frame: VideoFrame | None = frame
+
+    def materialize() -> PreparedImage:
+        if active_frame is None:
+            raise FrameMaterializationError("Frame candidate has expired")
+
+        _check_cancelled(cancelled)
+        result = _materialize_frame(active_frame, geometry, reformatter=reformatter, config=config)
+        _check_cancelled(cancelled)
+
+        return result
+
+    try:
+        yield FrameCandidate(timestamp_ms=timestamp_ms, signature=signature, materialize=materialize)
+    finally:
+        active_frame = None
+
+
+def _seek(container: InputContainer, stream: VideoStream, *, origin_us: int, start_ms: int) -> None:
+    """Если потребитель запросил анализ только последней минуты часового видео,
+    не нужно последовательно декодировать предыдущие 59 минут.
+    """
+
+    time_base = stream.time_base
+
+    if time_base is None or time_base <= 0:
+        raise InvalidVideoTimestampError("Invalid video stream time base")
+
+    absolute_us = origin_us + start_ms * 1000
+
+    offset = Fraction(absolute_us, 1_000_000) // time_base
+
+    if stream.start_time is not None and offset <= stream.start_time:
+        return
+
+    container.seek(offset, stream=stream, backward=True, any_frame=False)
+
+
+class PyAvVideoDecoder:
+    def __init__(self, config: PyAvConfig) -> None:
+        self._config = config
+
+    def _open(self, stack: ExitStack, source: Path, stream_index: int) -> tuple[InputContainer, VideoStream]:
+        container = stack.enter_context(
+            av.open(
+                str(source),
+                mode="r",
+                options={"protocol_whitelist": "file", "format_whitelist": _ALLOWED_FORMATS},
+            )
+        )
+
+        stream = _resolve_stream(container, stream_index)
+        codec = stream.codec_context
+
+        if codec is None:
+            raise InvalidVideoError("Video codec context is unavailable")
+
+        if codec.width > 0 and codec.height > 0:
+            _validate_dimensions(codec.width, codec.height, self._config)
+
+        codec.thread_count = self._config.decoder_threads
+        codec.thread_type = "AUTO"
+        codec.options = {**codec.options, "max_pixels": str(self._config.max_frame_pixels), "err_detect": "explode"}
+
+        return container, stream
+
+    @contextmanager
+    def candidates(  # noqa: C901
+        self,
+        source: Path,
+        *,
+        stream_index: int,
+        origin_us: int,
+        start_ms: int,
+        end_ms: int | None,
+        interval_ms: int,
+        thumbnail_side: int,
+        cancelled: Callable[[], bool] | None = None,
+    ) -> Iterator[Iterator[FrameCandidate]]:
+        if stream_index < 0:
+            raise ValueError("Invalid stream index")
+
+        if start_ms < 0:
+            raise ValueError("Invalid start timestamp")
+
+        if end_ms is not None and end_ms <= start_ms:
+            raise ValueError("Invalid time range")
+
+        if interval_ms <= 0:
+            raise ValueError("Invalid sampling interval")
+
+        if not (1 <= thumbnail_side <= self._config.max_thumbnail_side):
+            raise ValueError("Invalid thumbnail size")
+
+        _check_cancelled(cancelled)
+        source = source.resolve(strict=True)
+
+        if not source.is_file():
+            raise InvalidVideoError("Video source must be a regular file")
+
+        source_size = source.stat().st_size
+
+        if source_size == 0:
+            raise InvalidVideoError("Video source is empty")
+
+        if source_size > self._config.max_source_bytes:
+            raise VideoLimitExceededError("Video source exceeds configured byte limit")
+
+        try:
+            with ExitStack() as stack:
+                container, stream = self._open(stack, source, stream_index)
+
+                if self._config.seek_enabled and start_ms > 0:
+                    try:
+                        _seek(container, stream, origin_us=origin_us, start_ms=start_ms)
+                    except av.FFmpegError:
+                        stack.close()
+                        _check_cancelled(cancelled)
+                        container, stream = self._open(stack, source, stream_index)
+
+                iterator = self._iter_candidates(
+                    container,
+                    stream,
+                    origin_us=origin_us,
+                    start_ms=start_ms,
+                    end_ms=end_ms,
+                    interval_ms=interval_ms,
+                    thumbnail_side=thumbnail_side,
+                    cancelled=cancelled,
+                )
+
+                with closing(iterator):
+                    yield iterator
+
+        except av.InvalidDataError:
+            raise InvalidVideoError("Invalid or corrupted video data") from None
+
+        except av.FFmpegError:
+            raise VideoDecodingError("FFmpeg video decoding failed") from None
+
+    def _iter_candidates(
+        self,
+        container: InputContainer,
+        stream: VideoStream,
+        *,
+        origin_us: int,
+        start_ms: int,
+        end_ms: int | None,
+        interval_ms: int,
+        thumbnail_side: int,
+        cancelled: Callable[[], bool] | None,
+    ) -> Generator[FrameCandidate]:
+        config = self._config
+
+        thumbnail_reformatter = VideoReformatter()
+        image_reformatter = VideoReformatter()
+
+        sample_aspect_ratio = stream.sample_aspect_ratio or Fraction(1)
+
+        next_sample_ms = start_ms
+        previous_timestamp_ms: int | None = None
+
+        for decoded_count, frame in enumerate(container.decode(stream), start=1):
+            _check_cancelled(cancelled)
+
+            if decoded_count > config.max_decoded_frames:
+                raise VideoLimitExceededError("Decoded frame count exceeds configured limit")
+
+            if not isinstance(frame, VideoFrame):
+                raise VideoDecodingError("Unexpected decoded frame type")
+
+            if frame.is_corrupt:
+                raise InvalidVideoError("Corrupted video frame")
+
+            _validate_dimensions(frame.width, frame.height, config)
+
+            timestamp_ms = normalize_timestamp_ms(frame.pts, frame.time_base, origin_us=origin_us)
+
+            if previous_timestamp_ms is not None and timestamp_ms < previous_timestamp_ms:
+                raise InvalidVideoTimestampError("Non-monotonic video timestamps")
+
+            previous_timestamp_ms = timestamp_ms
+
+            if end_ms is not None and timestamp_ms >= end_ms:
+                break
+
+            if timestamp_ms < next_sample_ms:
+                continue
+
+            next_sample_ms = start_ms + ((timestamp_ms - start_ms) // interval_ms + 1) * interval_ms
+
+            if frame.color_trc in _HDR_TRANSFER_CHARACTERISTICS:
+                raise UnsupportedVideoError("HDR video requires tone mapping")
+
+            if frame.interlaced_frame:
+                raise UnsupportedVideoError("Interlaced video requires deinterlacing")
+
+            geometry = _resolve_geometry(frame, sample_aspect_ratio=sample_aspect_ratio, config=config)
+            signature = _build_signature(
+                frame,
+                geometry,
+                reformatter=thumbnail_reformatter,
+                thumbnail_side=thumbnail_side,
+                threads=config.reformat_threads,
+            )
+
+            _check_cancelled(cancelled)
+
+            with _frame_candidate(
+                    frame,
+                    timestamp_ms=timestamp_ms,
+                    signature=signature,
+                    geometry=geometry,
+                    reformatter=image_reformatter,
+                    config=config,
+                    cancelled=cancelled,
+            ) as candidate:
+                yield candidate
+
+
+__all__ = ["PyAvVideoDecoder"]
