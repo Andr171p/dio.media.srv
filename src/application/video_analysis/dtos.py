@@ -1,4 +1,6 @@
-from typing import Literal, Self
+"""Контракты и инварианты данных."""
+
+from typing import Annotated, Literal, Self
 
 from uuid import UUID
 
@@ -13,6 +15,8 @@ from src.application.video.types import FrameSelectionReason
 from src.application.vision.dtos import VisionExecution, VisionResult, VisionSpec
 
 from .types import VideoAnalysisMode, VideoContentType, VideoFailurePolicy
+
+Sha256 = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
 
 
 class TimeRange(BaseModel):
@@ -60,7 +64,7 @@ class VideoAnalysisSpec(ProcessingSpec):
     ocr: OcrSpec | None = None
     vision: VisionSpec | None = Field(default_factory=VisionSpec)
 
-    max_visual_frames: int = Field(default=None, ge=1, le=10_000)
+    max_visual_frames: int | None = Field(default=None, ge=1, le=10_000)
 
     failure_policy: VideoFailurePolicy = VideoFailurePolicy.STRICT
 
@@ -98,6 +102,8 @@ class VideoAnalysisExecution(BaseModel):
     sampling_version: str
     preparation_version: str
 
+    coverage_window_ms: PositiveInt = 30_000
+
     transcription: TranscriptionRoute | None = None
     ocr: OcrExecution | None = None
     vision: VisionExecution | None = None
@@ -111,12 +117,25 @@ class PreparedFrame(BaseModel):
     timestamp_ms: NonNegativeInt
 
     object_key: str
-    sha256: str
+    sha256: Sha256
+    size_bytes: PositiveInt
 
     width: PositiveInt
     height: PositiveInt
 
     reason: FrameSelectionReason
+
+
+class AnalysisGap(BaseModel):
+    """Пробел в анализе - означает необработанный или недоступный диапазон,
+    а не обычный интервал между двумя выбранными кадрами.
+    Sampling по определению не обеспечивает непрерывного наблюдения.
+    """
+
+    start_ms: NonNegativeInt
+    end_ms: PositiveInt
+    capability: Literal["transcription", "ocr", "vision"]
+    reason: str
 
 
 class PreparedVideoManifest(BaseModel):
@@ -154,10 +173,15 @@ class PreparedVideoManifest(BaseModel):
     schema_version: int = 1
 
     job_id: UUID
+    generation_id: UUID
+
     source_asset_id: UUID
     source_key: str
     source_version_id: str | None
 
+    fingerprint: str
+
+    origin_us: int
     duration_ms: PositiveInt
     processed_range: TimeRange
 
@@ -166,15 +190,19 @@ class PreparedVideoManifest(BaseModel):
 
     audio_object_key: str | None = None
     audio_start_ms: NonNegativeInt | None = None
+    audio_sha256: Sha256 | None = None
+    audio_size_bytes: PositiveInt | None = None
 
     frames: tuple[PreparedFrame, ...]
 
     candidates_count: NonNegativeInt
-
+    budget_blocked_candidates: NonNegativeInt = 0
     selection_budget_exhausted: bool = False
 
     sampling_version: str
     preparation_version: str
+
+    gaps: tuple[AnalysisGap, ...] = Field(default_factory=tuple)
 
 
 class VisualObservation(BaseModel):
@@ -187,18 +215,6 @@ class VisualObservation(BaseModel):
 
     ocr: OcrResult | None = None
     vision: VisionResult | None = None
-
-
-class AnalysisGap(BaseModel):
-    """Пробел в анализе - означает необработанный или недоступный диапазон,
-    а не обычный интервал между двумя выбранными кадрами.
-    Sampling по определению не обеспечивает непрерывного наблюдения.
-    """
-
-    start_ms: NonNegativeInt
-    end_ms: PositiveInt
-    capability: Literal["transcription", "ocr", "vision"]
-    reason: str
 
 
 class VideoAnalysisResult(ProcessingResult):

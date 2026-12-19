@@ -62,7 +62,7 @@ def build_response_format() -> ResponseFormatJSONSchema:
                     },
                     "description": {
                         "type": "string",
-                        "description": "Concise visual analysis addressing the requested task.",
+                        "description": "Concise capabilities analysis addressing the requested task.",
                     },
                     "observations": {
                         "type": "array",

@@ -1,4 +1,4 @@
-"""Vision benchmark scores visual facts and reports missing measurements explicitly."""
+"""Vision benchmark scores capabilities facts and reports missing measurements explicitly."""
 
 import pytest
 from PIL import Image

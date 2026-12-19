@@ -1,14 +1,17 @@
 from typing import Any
 
 import json
+from functools import partial
 from pathlib import Path
 
 import anyio
 
 from src.application.audio.dtos import AudioChunk, AudioInfo
+from src.application.audio.synchronization import AudioSlice
 
 from .config import MediaToolsConfig
 from .exceptions import FFmpegError
+from .synchronized_audio import build_synchronized_audio_cmd, inspect_synchronized_wav, validate_audio_budget
 from .utils import ms_to_seconds, run_process, run_process_to_file
 
 _NORMALIZE_AF = "aresample=precision=28"
@@ -120,6 +123,39 @@ class FFmpegAudioProcessor:
             raise FileNotFoundError(f"Audio source not found: {source}")
 
         await run_process_to_file(self._extract_cmd(source, chunk), target, timeout=self._config.command_timeout)
+
+    async def extract_synchronized(
+        self,
+        source: Path,
+        target: Path,
+        *,
+        audio_slice: AudioSlice,
+        max_output_bytes: int,
+    ) -> AudioInfo:
+        source, target = anyio.Path(source), anyio.Path(target)
+
+        if not await source.is_file():
+            raise FileNotFoundError(f"Audio source not found: {source}")
+
+        if await source.resolve() == await target.resolve():
+            raise ValueError("Source and destination must differ")
+
+        validate_audio_budget(audio_slice, max_output_bytes=max_output_bytes)
+
+        await run_process_to_file(
+            build_synchronized_audio_cmd(self._config, source, audio_slice),
+            target,
+            timeout=self._config.command_timeout,
+        )
+
+        return await anyio.to_thread.run_sync(
+            partial(
+                inspect_synchronized_wav,
+                target,
+                audio_slice,
+                max_output_bytes=max_output_bytes,
+            ),
+        )
 
     def _ffprobe_cmd(self, source: Path) -> list[str]:
         return [

@@ -1,4 +1,4 @@
-"""Vision results enforce the consumer-facing schema and preserve visual evidence."""
+"""Vision results enforce the consumer-facing schema and preserve capabilities evidence."""
 
 import pytest
 from pydantic import ValidationError
