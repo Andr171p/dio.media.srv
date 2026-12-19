@@ -1,4 +1,5 @@
+from .audio_processor import FFmpegAudioProcessor
 from .config import MediaToolsConfig
-from .processor import FFmpegAudioProcessor
+from .video_prober import FFprobeVideoProber
 
-__all__ = ["FFmpegAudioProcessor", "MediaToolsConfig"]
+__all__ = ["FFmpegAudioProcessor", "FFprobeVideoProber", "MediaToolsConfig"]

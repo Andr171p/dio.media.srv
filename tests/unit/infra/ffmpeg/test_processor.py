@@ -10,7 +10,7 @@ import pytest
 from src.application.audio.dtos import AudioChunk, AudioInfo
 from src.infra.ffmpeg.config import MediaToolsConfig
 from src.infra.ffmpeg.exceptions import FFmpegError
-from src.infra.ffmpeg.processor import FFmpegAudioProcessor, _parse_probe
+from src.infra.ffmpeg.audio_processor import FFmpegAudioProcessor, _parse_probe
 from src.infra.ffmpeg.utils import ms_to_seconds
 
 pytestmark = pytest.mark.unit
