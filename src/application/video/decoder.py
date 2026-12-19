@@ -43,3 +43,6 @@ class VideoDecoder(Protocol):
         thumbnail_side: int,
         cancelled: Callable[[], bool] | None = None,
     ) -> AbstractContextManager[Iterator[FrameCandidate]]: ...
+
+
+__all__ = ["FrameCandidate", "VideoDecoder"]

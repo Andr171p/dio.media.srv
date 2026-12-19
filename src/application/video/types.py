@@ -7,3 +7,4 @@ class FrameSelectionReason(StrEnum):
     LOCAL_CHANGE = "local_change"
     GEOMETRY_CHANGE = "geometry_change"
     PERIODIC = "periodic"
+    COVERAGE = "coverage"
