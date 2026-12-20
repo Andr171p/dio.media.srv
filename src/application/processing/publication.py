@@ -109,4 +109,4 @@ async def publish_job_result(
         )
 
 
-__all__ = ["publish_job_result", "stage_job_artifact"]
+__all__ = ["PublicationScope", "PublicationTransaction", "publish_job_result", "stage_job_artifact"]

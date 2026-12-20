@@ -25,6 +25,9 @@ class ActivityName:
     REQUEST_PROCESSING_CANCELLATION = "media.processing.request_cancellation"
     CONFIRM_PROCESSING_CANCELLATION = "media.processing.confirm_cancellation"
 
+    STAGE_ARTIFACT = "media.processing.stage_artifact"
+    COMPLETE_PROCESSING = "media.processing.complete"
+
     # transcription
     PURGE_PROCESSING_WORKSPACE = "media.processing.purge_workspace"
     PREPARE_RECOGNITION_TARGETS = "media.transcription.prepare_targets"
@@ -39,15 +42,26 @@ class ActivityName:
     # OCR
     RESOLVE_OCR_PROVIDER = "media.ocr.resolve_provider"
     RECOGNIZE_IMAGE = "media.ocr.recognize_image"
-    FINALIZE_OCR = "media.ocr.finalize"
     STAGE_OCR = "media.ocr.stage"
     PUBLISH_OCR = "media.ocr.publish"
 
-    # Vision
+    BUILD_OCR_TASK = "media.ocr.build_task"
+    EXECUTE_OCR_BATCH = "media.ocr.execute_batch"
+    FINALIZE_OCR = "media.ocr.finalize"
+
+    # vision
     ANALYZE_IMAGE = "media.vision.analyze_image"
     FINALIZE_VISION = "media.vision.finalize"
     STAGE_VISION = "media.vision.stage"
     PUBLISH_VISION = "media.vision.publish"
+
+    EXECUTE_VISION_BATCH = "media.vision.execute_batch"
+
+    # video
+    PREPARE_VIDEO_PLAN = "media.video.prepare_plan"
+
+    # video analysis
+    ASSEMBLE_VIDEO_RESULTS = "media.video_analysis.assemble_results"
 
 
 class WorkflowName:
@@ -57,3 +71,4 @@ class WorkflowName:
     TRANSCRIPTION = "media.processing.transcription"
     OCR = "media.processing.ocr"
     VISION = "media.processing.vision"
+    VIDEO_ANALYSIS = "media.processing.video_analysis"

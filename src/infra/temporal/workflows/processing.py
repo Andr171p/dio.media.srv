@@ -1,15 +1,58 @@
-"""Вспомогательные activities для других processing specific workflows."""
+"""Ядро оркестрации processing логики. Отвечает за масштабируемость остальных операций."""
 
+import asyncio
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import timedelta
 from uuid import UUID
 
 from temporalio import workflow
+from temporalio.exceptions import ActivityError, ApplicationError, is_cancelled_exception
 
 with workflow.unsafe.imports_passed_through():
+    from src.application.ingestion.dtos import ScanTarget
     from src.domain.processing import ProcessingStatus
+    from src.domain.processing.types import JsonObject
+    from src.infra.temporal.contracts import (
+        ApplySecurityReportInput,
+        ArtifactStageSpec,
+        CompleteProcessingInput,
+        ScanOutcome,
+        StagedArtifact,
+    )
     from src.infra.temporal.names import ActivityName
-    from src.infra.temporal.policies import LIFECYCLE_RETRY_POLICY
-    from src.infra.temporal.queues import PROCESSING_TASK_QUEUE
+    from src.infra.temporal.policies import LIFECYCLE_RETRY_POLICY, PERSISTENCE_RETRY, SECURITY_RETRY, STORAGE_RETRY
+    from src.infra.temporal.queues import CORE_QUEUE, PROCESSING_TASK_QUEUE, SECURITY_QUEUE, STORAGE_QUEUE
+
+
+async def _ensure_asset_ready(asset_id: UUID) -> None:
+    target = await workflow.execute_activity(
+        ActivityName.RESOLVE_SCAN_TARGET,
+        asset_id,
+        result_type=ScanTarget | None,  # type: ignore[arg-type]
+        task_queue=CORE_QUEUE,
+        start_to_close_timeout=timedelta(seconds=30),
+        retry_policy=PERSISTENCE_RETRY,
+    )
+    if target is None:
+        return
+
+    scanned = await workflow.execute_activity(
+        ActivityName.SCAN_ASSET,
+        target,
+        result_type=ScanOutcome,
+        task_queue=SECURITY_QUEUE,
+        start_to_close_timeout=timedelta(minutes=10),
+        heartbeat_timeout=timedelta(seconds=30),
+        retry_policy=SECURITY_RETRY,
+    )
+    if scanned.report is not None:
+        await workflow.execute_activity(
+            ActivityName.APPLY_SECURITY_REPORT,
+            ApplySecurityReportInput(asset_id=asset_id, report=scanned.report),
+            task_queue=CORE_QUEUE,
+            start_to_close_timeout=timedelta(seconds=30),
+            retry_policy=PERSISTENCE_RETRY,
+        )
 
 
 async def start_processing(job_id: UUID) -> ProcessingStatus:
@@ -69,10 +112,80 @@ async def cancel_processing(job_id: UUID) -> ProcessingStatus:
     return status
 
 
-__all__ = [
-    "cancel_processing",
-    "confirm_processing_cancellation",
-    "fail_processing",
-    "request_processing_cancellation",
-    "start_processing",
-]
+async def stage_and_publish(job_id: UUID, *, result: JsonObject, artifacts: Sequence[ArtifactStageSpec]) -> None:
+    """Параллельно стейджит и сканирует все артефакты (1 .. N), затем атомарно завершает ``ProcessingJob``."""
+
+    async def _prepare_one(spec: ArtifactStageSpec) -> StagedArtifact:
+        asset_id = await workflow.execute_activity(
+            ActivityName.STAGE_ARTIFACT,
+            args=[job_id, spec],
+            result_type=UUID,
+            task_queue=PROCESSING_TASK_QUEUE,
+            start_to_close_timeout=timedelta(minutes=3),
+            retry_policy=STORAGE_RETRY,
+        )
+        await _ensure_asset_ready(asset_id)
+        return StagedArtifact(artifact_type=spec.artifact_type, asset_id=asset_id)
+
+    staged = tuple(await asyncio.gather(*(_prepare_one(spec) for spec in artifacts)))
+
+    await workflow.execute_activity(
+        ActivityName.COMPLETE_PROCESSING,
+        CompleteProcessingInput(job_id=job_id, result=result, artifacts=staged),
+        task_queue=PROCESSING_TASK_QUEUE,
+        start_to_close_timeout=timedelta(seconds=30),
+        retry_policy=LIFECYCLE_RETRY_POLICY,
+    )
+
+
+async def purge_workspace_best_effort(job_id: UUID) -> None:
+    try:
+        await workflow.execute_activity(
+            ActivityName.PURGE_PROCESSING_WORKSPACE,
+            job_id,
+            task_queue=STORAGE_QUEUE,  # Единая очередь storage вместо дублей на всех workers
+            start_to_close_timeout=timedelta(minutes=5),
+            heartbeat_timeout=timedelta(seconds=30),
+            retry_policy=STORAGE_RETRY,
+        )
+    except ActivityError:
+        workflow.logger.warning("Workspace purge failed for job %s", job_id)
+
+
+async def run_processing_lifecycle(
+    job_id: UUID,
+    execute_body: Callable[[], Awaitable[None]],
+    *,
+    default_error_code: str,
+) -> None:
+    """Общий runner любого ProcessingWorkflow с единой семантикой отмены, ошибок и очистки."""
+
+    try:
+        status = await start_processing(job_id)
+        if status == ProcessingStatus.CANCELLING:
+            await confirm_processing_cancellation(job_id)
+            await purge_workspace_best_effort(job_id)
+            return
+
+        if status != ProcessingStatus.RUNNING:
+            return
+
+        await execute_body()
+        await purge_workspace_best_effort(job_id)
+
+    except (asyncio.CancelledError, ActivityError, ApplicationError) as error:
+        if is_cancelled_exception(error):
+            status = await cancel_processing(job_id)
+            await purge_workspace_best_effort(job_id)
+            if status == ProcessingStatus.SUCCEEDED:
+                return
+            raise
+
+        status = await fail_processing(job_id, extract_failure_code(error, default=default_error_code))
+        if status == ProcessingStatus.CANCELLING:
+            status = await confirm_processing_cancellation(job_id)
+
+        await purge_workspace_best_effort(job_id)
+        if status in {ProcessingStatus.CANCELLED, ProcessingStatus.SUCCEEDED}:
+            return
+        raise
