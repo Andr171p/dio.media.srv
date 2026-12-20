@@ -10,6 +10,7 @@ from .dtos import InferenceResponse, InferenceResultRef, InferenceTarget, Stored
 from .exceptions import (
     InferenceCallConflictError,
     InferenceCallFailedError,
+    InferenceRecoveryRequiredError,
     InferenceResultTooLargeError,
     InferenceResultUnavailableError,
 )
@@ -199,6 +200,29 @@ class InferenceEnvelopeStore[R: BaseModel]:
             return None
 
         return await _complete(call, target, stored, object_key=key, scope=scope)
+
+    async def read_completed(self, call: InferenceCall, target: InferenceTarget) -> StoredInferenceResponse[R]:
+        """Чтения завершённого результата без изменения его состояния."""
+
+        validate_call(call, target)
+
+        if call.status == InferenceStatus.FAILED:
+            raise InferenceCallFailedError(call.id)
+
+        if call.status != InferenceStatus.SUCCEEDED:
+            raise InferenceRecoveryRequiredError(call.id)
+
+        key = _result_key(call)
+
+        if call.result_key is None:
+            raise InferenceResultUnavailableError(call.id)
+
+        if (stored := await self.read(key, call_id=call.id)) is None:
+            raise InferenceResultUnavailableError(call.id)
+
+        _validate_stored(call, target, stored)
+
+        return stored
 
 
 __all__ = ["InferenceEnvelopeStore"]

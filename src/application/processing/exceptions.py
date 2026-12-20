@@ -30,6 +30,11 @@ class ProcessingOperationDisabledError(ApplicationError):
 class ProcessingSourceUnavailableError(ApplicationError): ...
 
 
+class ProcessingSourceConflictError(ApplicationError):
+    error_code = "processing_source_conflict"
+    status_code = HTTPStatus.CONFLICT
+
+
 class ProcessingArtifactUnavailableError(ApplicationError): ...
 
 
