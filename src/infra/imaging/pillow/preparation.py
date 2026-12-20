@@ -10,8 +10,8 @@ from struct import error as StructError  # noqa: N812
 
 from PIL import Image, ImageCms, ImageFile, ImageOps, UnidentifiedImageError
 
-from src.application.imaging.dtos import PreparedImage
-from src.application.imaging.exceptions import ImageTooLargeError, InvalidImageError, UnsupportedImageFormatError
+from src.application.images.dtos import PreparedImage
+from src.application.images.exceptions import ImageTooLargeError, InvalidImageError, UnsupportedImageFormatError
 
 from .config import PillowConfig
 

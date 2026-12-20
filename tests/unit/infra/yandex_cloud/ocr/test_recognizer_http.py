@@ -11,7 +11,7 @@ import pytest
 from pydantic import SecretStr
 from uvicorn import Config
 
-from src.application.imaging.dtos import PreparedImage
+from src.application.images.dtos import PreparedImage
 from src.application.inference.provider_errors import ProviderError, ProviderErrorType
 from src.infra.yandex_cloud.ocr.config import YandexOcrConfig
 from src.infra.yandex_cloud.ocr.sync import YandexOcrRecognizer

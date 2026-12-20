@@ -7,7 +7,7 @@ from pathlib import Path
 
 from typing_extensions import Doc
 
-from src.application.imaging.dtos import PreparedImage
+from src.application.images.dtos import PreparedImage
 
 from .dtos import FrameSignature
 

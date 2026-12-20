@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from openai import APIConnectionError, APIStatusError, AsyncOpenAI
 
-from src.application.imaging.dtos import PreparedImage
+from src.application.images.dtos import PreparedImage
 from src.application.inference import InferenceResponse
 from src.application.inference.provider_errors import ProviderError, ProviderErrorType
 from src.application.vision.dtos import VisionResult

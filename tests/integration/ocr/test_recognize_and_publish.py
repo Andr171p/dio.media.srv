@@ -11,7 +11,7 @@ from uuid import uuid4
 
 import pytest
 
-from src.application.imaging.dtos import PreparedImage
+from src.application.images.dtos import PreparedImage
 from src.application.inference import ModelRef, StoredInferenceResponse
 from src.application.inference.calls import InferenceCall, InferenceStatus
 from src.application.inference.exceptions import InferenceCallConflictError

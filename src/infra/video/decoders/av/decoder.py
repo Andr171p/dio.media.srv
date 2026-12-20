@@ -43,7 +43,7 @@ from av.video.reformatter import VideoReformatter
 from av.video.stream import VideoStream
 from numpy.typing import NDArray
 
-from src.application.imaging.dtos import PreparedImage
+from src.application.images.dtos import PreparedImage
 from src.application.video.decoder import FrameCandidate
 from src.application.video.dtos import FrameSignature
 from src.application.video.exceptions import (

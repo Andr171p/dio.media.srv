@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-from src.application.imaging.dtos import PreparedImage
+from src.application.images.dtos import PreparedImage
 from src.application.inference import InferenceResponse
 from src.application.inference.provider_errors import ProviderError, ProviderErrorType
 from src.application.ocr.dtos import OcrLine, OcrResult, Point

@@ -7,7 +7,7 @@ from io import BytesIO
 import pytest
 from PIL import Image
 
-from src.application.imaging.exceptions import ImageTooLargeError
+from src.application.images.exceptions import ImageTooLargeError
 from tests.support.vision import build_vision_png
 
 pytestmark = pytest.mark.unit

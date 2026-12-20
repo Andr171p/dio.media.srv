@@ -1,8 +1,9 @@
-from typing import Literal
+from typing import Annotated, Literal
 
 from dataclasses import dataclass, field
 
 from ddf.application.storage import StoredObjectRef
+from pydantic import BaseModel, ConfigDict, Field
 
 type ImageMimeType = Literal["image/png", "image/jpeg"]
 
@@ -19,22 +20,26 @@ class PreparedImage:
     height: int
 
 
-@dataclass(frozen=True, slots=True)
-class RawImageSource:
+class RawImageSource(BaseModel):
     """Не доверенный пользовательский файл требующий нормализации."""
 
+    model_config = ConfigDict(frozen=True)
+
+    kind: Literal["raw"] = "raw"
     ref: StoredObjectRef
     max_bytes: int | None = None
 
 
-@dataclass(frozen=True, slots=True)
-class NormalizedImageSource:
+class NormalizedImageSource(BaseModel):
     """Уже нормализованный PNG из pipeline (например, кадр из декодера)."""
 
+    model_config = ConfigDict(frozen=True)
+
+    kind: Literal["normalized"] = "normalized"
     ref: StoredObjectRef
     width: int
     height: int
     max_bytes: int | None = None
 
 
-type ImageSource = RawImageSource | NormalizedImageSource
+ImageSource = Annotated[RawImageSource | NormalizedImageSource, Field(discriminator="kind")]

@@ -9,7 +9,7 @@ from ddf.infra.outbox.sqlalchemy import SqlAlchemyOutboxStore
 from ddf.infra.s3 import S3Client
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from src.application.imaging.dtos import PreparedImage
+from src.application.images.dtos import PreparedImage
 from src.application.inference import InferenceCall, InferenceResultRef
 from src.application.inference.scopes import InferenceScope
 from src.application.vision.commands import VISION_INFERENCE_STEP, analyze_image

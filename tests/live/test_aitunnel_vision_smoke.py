@@ -4,7 +4,7 @@ import os
 
 import pytest
 
-from src.application.imaging.dtos import PreparedImage
+from src.application.images.dtos import PreparedImage
 from src.application.inference import UsageMetric
 from src.application.vision.config import VisionConfig, VisionProfile
 from src.application.vision.prompts import DEFAULT_VISION_PROMPT, VISION_PROMPT_VERSION, resolve_system_prompt

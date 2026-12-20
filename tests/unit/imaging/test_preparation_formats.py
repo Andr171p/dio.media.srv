@@ -11,7 +11,7 @@ from io import BytesIO
 import pytest
 from PIL import Image
 
-from src.application.imaging.exceptions import ImageTooLargeError, InvalidImageError, UnsupportedImageFormatError
+from src.application.images.exceptions import ImageTooLargeError, InvalidImageError, UnsupportedImageFormatError
 from src.infra.imaging.pillow import PillowConfig, PillowImagePreparer
 from tests.unit.imaging.conftest import encode_image
 

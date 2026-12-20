@@ -6,8 +6,8 @@ from contextvars import copy_context
 
 import pyvips
 
-from src.application.imaging.dtos import PreparedImage
-from src.application.imaging.exceptions import ImageTooLargeError, InvalidImageError, UnsupportedImageFormatError
+from src.application.images.dtos import PreparedImage
+from src.application.images.exceptions import ImageTooLargeError, InvalidImageError, UnsupportedImageFormatError
 
 from .config import PyVipsConfig
 

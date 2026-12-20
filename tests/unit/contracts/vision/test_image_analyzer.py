@@ -9,7 +9,7 @@ from http import HTTPStatus
 
 import pytest
 
-from src.application.imaging.dtos import PreparedImage
+from src.application.images.dtos import PreparedImage
 from src.application.inference import InferenceResponse, UsageMetric
 from src.application.inference.provider_errors import ProviderError, ProviderErrorType
 from src.application.vision.dtos import VisionResult

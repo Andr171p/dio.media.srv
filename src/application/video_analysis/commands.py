@@ -2,8 +2,8 @@
 
 from ddf.application.storage import ObjectStorage, StoredObjectRef
 
-from src.application.imaging.dtos import NormalizedImageSource
-from src.application.imaging.preparation import ImagePreparer
+from src.application.images.dtos import NormalizedImageSource
+from src.application.images.preparation import ImagePreparer
 from src.application.inference import InferenceResultRef, InferenceScope
 from src.application.ocr.commands import execute_ocr
 from src.application.ocr.dtos import OcrTask

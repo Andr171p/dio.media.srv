@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from pydantic import ValidationError
 
-from src.application.imaging.dtos import PreparedImage
+from src.application.images.dtos import PreparedImage
 from src.application.inference import InferenceResponse, Usage, UsageMetric
 from src.application.inference.provider_errors import ProviderError, ProviderErrorType
 from src.application.ocr.dtos import OcrResult

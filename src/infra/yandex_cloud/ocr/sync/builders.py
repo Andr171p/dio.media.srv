@@ -1,4 +1,4 @@
-from src.application.imaging.dtos import PreparedImage
+from src.application.images.dtos import PreparedImage
 from src.application.inference.provider_errors import ProviderError, ProviderErrorType
 from src.application.ocr.dtos import OcrLine, OcrResult, Point
 from src.infra.yandex_cloud.ocr.config import YANDEX_PROVIDER

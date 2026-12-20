@@ -4,8 +4,8 @@ from functools import partial
 
 from ddf.application.storage import ObjectStorage, StoredObjectRef
 
-from src.application.imaging.dtos import PreparedImage, RawImageSource
-from src.application.imaging.preparation import ImagePreparer, load_prepared_image
+from src.application.images.dtos import PreparedImage, RawImageSource
+from src.application.images.preparation import ImagePreparer, load_prepared_image
 from src.application.inference import InferenceResultRef, InferenceScope, InferenceTarget, StoredInferenceResponse
 from src.application.inference.execution import execute_direct_inference
 from src.application.inference.recovery import InferenceEnvelopeStore

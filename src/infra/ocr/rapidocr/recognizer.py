@@ -7,7 +7,7 @@ from decimal import Decimal
 
 from rapidocr.utils.output import RapidOCROutput
 
-from src.application.imaging.dtos import PreparedImage
+from src.application.images.dtos import PreparedImage
 from src.application.inference import InferenceResponse, Usage, UsageMetric
 from src.application.ocr.dtos import OcrResult
 from src.application.ocr.exceptions import (

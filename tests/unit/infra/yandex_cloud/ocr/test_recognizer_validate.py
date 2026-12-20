@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from pydantic import SecretStr
 
-from src.application.imaging.dtos import PreparedImage
+from src.application.images.dtos import PreparedImage
 from src.application.ocr.exceptions import (
     UnsupportedOcrConfigurationError,
     UnsupportedOcrInputError,

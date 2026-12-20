@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from src.application.imaging.dtos import ImageSource
+from src.application.images.dtos import ImageSource
 from src.application.inference import InferenceTarget, ModelRef
 from src.application.processing.dtos import ProcessingResult, ProcessingSpec
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from src.application.imaging.dtos import PreparedImage
+from src.application.images.dtos import PreparedImage
 from src.application.ocr.dtos import OcrResult
 from tests.support.fakes.recognizers import FakeOcrRecognizer
 

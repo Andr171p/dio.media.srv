@@ -2,7 +2,7 @@ from math import isfinite
 
 from rapidocr.utils.output import RapidOCROutput
 
-from src.application.imaging.dtos import PreparedImage
+from src.application.images.dtos import PreparedImage
 from src.application.ocr.dtos import OcrLine, OcrResult, Point
 
 
