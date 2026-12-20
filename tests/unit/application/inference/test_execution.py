@@ -116,7 +116,7 @@ async def test_existing_call_with_checkpoint_skips_prepare_and_invoke() -> None:
     result = await execute_direct_inference(
         _target(),
         prepare=prepare,
-        invoke=invoke,
+        execute=invoke,
         envelope_store=_store(storage),
         scope=scope,
     )
@@ -149,7 +149,7 @@ async def test_existing_call_without_checkpoint_does_not_start_new_inference() -
         await execute_direct_inference(
             _target(),
             prepare=prepare,
-            invoke=invoke,
+            execute=invoke,
             envelope_store=_store(storage),
             scope=scope,
         )
@@ -195,7 +195,7 @@ async def test_reservation_race_invokes_only_when_acquired() -> None:
     result = await execute_direct_inference(
         _target(),
         prepare=prepare,
-        invoke=invoke,
+        execute=invoke,
         envelope_store=_store(storage),
         scope=scope,
     )
@@ -215,13 +215,13 @@ async def test_invalid_input_does_not_create_inference_call() -> None:
     prepare, prepared = _prepare_tracker(fail=ValueError("invalid input"))
 
     async def invoke(prepared_value: str) -> InferenceResponse[_Result]:
-        raise AssertionError("invoke must not run after prepare failure")
+        raise AssertionError("execute must not run after prepare failure")
 
     with pytest.raises(ValueError, match="invalid input"):
         await execute_direct_inference(
             _target(),
             prepare=prepare,
-            invoke=invoke,
+            execute=invoke,
             envelope_store=_store(storage),
             scope=scope,
         )
@@ -249,7 +249,7 @@ async def test_provider_rejected_error_fails_call() -> None:
         await execute_direct_inference(
             _target(),
             prepare=prepare,
-            invoke=invoke,
+            execute=invoke,
             envelope_store=_store(storage),
             scope=scope,
         )
@@ -275,7 +275,7 @@ async def test_provider_unknown_error_marks_call_unknown() -> None:
         await execute_direct_inference(
             _target(),
             prepare=prepare,
-            invoke=invoke,
+            execute=invoke,
             envelope_store=_store(storage),
             scope=scope,
         )
@@ -316,7 +316,7 @@ async def test_commit_failure_after_checkpoint_recovers_without_model_call() -> 
     result = await execute_direct_inference(
         _target(),
         prepare=prepare,
-        invoke=invoke,
+        execute=invoke,
         envelope_store=_store(storage),
         scope=scope,
     )
@@ -345,14 +345,14 @@ async def test_same_attempt_retry_reuses_physical_call() -> None:
     first = await execute_direct_inference(
         _target(),
         prepare=prepare,
-        invoke=invoke,
+        execute=invoke,
         envelope_store=_store(storage),
         scope=scope,
     )
     second = await execute_direct_inference(
         _target(),
         prepare=prepare,
-        invoke=invoke,
+        execute=invoke,
         envelope_store=_store(storage),
         scope=scope,
     )

@@ -1,6 +1,8 @@
 from typing import Protocol
 
-from .dtos import PreparedImage
+from ddf.application.storage import ObjectStorage, read_verified_bytes
+
+from .dtos import ImageSource, NormalizedImageSource, PreparedImage, RawImageSource
 
 
 class ImagePreparer(Protocol):
@@ -15,4 +17,28 @@ class ImagePreparer(Protocol):
     - безопасное декодирование.
     """
 
-    async def prepare(self, content: bytes, /) -> PreparedImage: ...
+    async def prepare(self, content: bytes, /, *, max_side: int | None = None) -> PreparedImage: ...
+
+
+async def load_prepared_image(
+    source: ImageSource,
+    *,
+    storage: ObjectStorage,
+    preparer: ImagePreparer,
+    max_side: int | None = None,
+) -> PreparedImage:
+    """Читает изображение из хранилища и прогоняет через декодер только тогда, когда это реально нужно."""
+
+    content = await read_verified_bytes(source.ref, storage=storage, max_bytes=source.max_bytes)
+
+    match source:
+        case RawImageSource():
+            return await preparer.prepare(content, max_side=max_side)
+
+        case NormalizedImageSource(width=source.width, height=source.height):
+            if max_side is not None and max(source.width, source.height) > max_side:
+                return await preparer.prepare(content, max_side=max_side)
+
+            return PreparedImage(content=content, mime_type="image/png", width=source.width, height=source.height)
+
+    raise ValueError("Unsupported image source")

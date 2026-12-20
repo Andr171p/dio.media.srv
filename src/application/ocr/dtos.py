@@ -1,8 +1,11 @@
 from typing import Annotated
 
+from dataclasses import dataclass
+
 from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, PositiveInt, StringConstraints
 
-from src.application.inference import ModelRef
+from src.application.imaging.dtos import ImageSource
+from src.application.inference import InferenceTarget, ModelRef
 from src.application.processing.dtos import ProcessingResult, ProcessingSpec
 
 from .types import OcrMode
@@ -57,3 +60,16 @@ class OcrExecution(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     model: ModelRef
+
+
+@dataclass(frozen=True, slots=True)
+class OcrTask:
+    """Внутренняя переиспользуемая задача на OCR операцию."""
+
+    target: InferenceTarget
+    source: ImageSource
+    languages: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        if self.target.source_key != self.source.ref.key:
+            raise ValueError("OCR target source_key does not match ImageSource ref.key")
