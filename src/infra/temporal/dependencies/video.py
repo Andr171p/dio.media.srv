@@ -12,7 +12,9 @@ from src.application.audio.synchronization import SynchronizedAudioExtractor
 from src.application.video.decoder import VideoDecoder
 from src.application.video.probe import VideoProber
 from src.application.video_analysis.config import VideoAnalysisConfig
-from src.infra.ffmpeg import FFmpegAudioProcessor, FFprobeVideoProber, MediaToolsConfig
+from src.infra.ffmpeg import MediaToolsConfig
+from src.infra.ffmpeg.audio import FFmpegAudioProcessor
+from src.infra.ffmpeg.video import FFprobeVideoProber
 from src.infra.temporal.config import VideoWorkerConfig
 from src.infra.video.decoders.av import PyAvConfig, PyAvVideoDecoder
 

@@ -22,7 +22,7 @@ def vips() -> None:
 
 
 async def test_concurrent_resize_does_not_change_other_requests(vips: None) -> None:
-    from src.infra.imaging.vips import PyVipsConfig, PyVipsImagePreparer
+    from src.infra.images.preparation.vips import PyVipsConfig, PyVipsImagePreparer
 
     image = build_vision_png(1600, 800)
     small = build_vision_png()
@@ -46,7 +46,7 @@ async def test_concurrent_resize_does_not_change_other_requests(vips: None) -> N
 
 
 async def test_resizing_still_enforces_encoded_output_size_limit(vips: None) -> None:
-    from src.infra.imaging.vips import PyVipsConfig, PyVipsImagePreparer
+    from src.infra.images.preparation.vips import PyVipsConfig, PyVipsImagePreparer
 
     preparer = PyVipsImagePreparer(PyVipsConfig(max_output_bytes=64))
 

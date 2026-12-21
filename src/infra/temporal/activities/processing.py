@@ -37,7 +37,7 @@ from src.application.vision.operations import VISION_OPERATION
 from src.application.vision.publication import finalize_vision_summary
 from src.domain.assets import PRIMARY_STORAGE_ID, AssetRef
 from src.domain.processing import JsonObject, ProcessingStatus
-from src.infra.aitunnel.config import AITUNNEL_PROVIDER
+from src.infra.providers.aitunnel import AITUNNEL_PROVIDER
 from src.infra.temporal.activities.utils import heartbeat_every
 from src.infra.temporal.contracts import (
     ArtifactStageSpec,

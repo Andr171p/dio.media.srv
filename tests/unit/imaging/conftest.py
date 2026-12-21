@@ -8,7 +8,7 @@ from io import BytesIO
 import pytest
 from PIL import Image, ImageDraw
 
-from src.infra.imaging.pillow import PillowConfig, PillowImagePreparer
+from src.infra.images.preparation.pillow import PillowConfig, PillowImagePreparer
 
 
 @pytest.fixture

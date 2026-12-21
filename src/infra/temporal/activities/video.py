@@ -17,7 +17,7 @@ from src.application.video_analysis.operations import VIDEO_ANALYSIS_OPERATION
 from src.application.video_analysis.preparation import FramePreparationTask, prepare_video
 from src.application.video_analysis.types import VideoFailurePolicy
 from src.domain.processing import ProcessingStatus
-from src.infra.scd import pixel_mae
+from ...video.scd import pixel_mae
 from src.infra.temporal.activities.utils import heartbeat_every
 from src.infra.temporal.contracts import TranscriptionPlan, VideoExecutionPlan
 from src.infra.temporal.dependencies.video import get_video_deps, session_factory

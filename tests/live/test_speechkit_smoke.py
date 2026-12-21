@@ -26,8 +26,8 @@ async def test_speechkit_async_submit_poll_smoke() -> None:
 
     from src.application.transcription.dtos import TranscriptionSpec
     from src.application.transcription.types import TranscriptionProfile
-    from src.infra.yandex_cloud.speechkit import SpeechKitConfig
-    from src.infra.yandex_cloud.speechkit.asynchronous import SpeechKitAsyncSpeechRecognizer
+    from src.infra.providers.yandex_cloud.speechkit import SpeechKitConfig
+    from src.infra.providers.yandex_cloud.speechkit.asynchronous import SpeechKitAsyncSpeechRecognizer
     from tests.support.clients.eventually import eventually
 
     tmp = Path(os.getenv("TMP", "/tmp")) / "live-speechkit.wav"

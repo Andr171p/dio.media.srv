@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from src.application.images.dtos import PreparedImage
-from src.infra.ocr.rapidocr.builders import map_result
+from src.infra.providers.rapidocr.builders import map_result
 
 
 def _image() -> PreparedImage:

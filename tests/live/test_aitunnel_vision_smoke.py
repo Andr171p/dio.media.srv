@@ -8,9 +8,9 @@ from src.application.images.dtos import PreparedImage
 from src.application.inference import UsageMetric
 from src.application.vision.config import VisionConfig, VisionProfile
 from src.application.vision.prompts import DEFAULT_VISION_PROMPT, VISION_PROMPT_VERSION, resolve_system_prompt
-from src.infra.aitunnel.config import AiTunnelConfig
-from src.infra.aitunnel.vision import AiTunnelImageAnalyzer
-from src.infra.aitunnel.vision.consts import SUPPORTED_MODELS
+from src.infra.providers.aitunnel import AiTunnelConfig
+from src.infra.providers.aitunnel import AiTunnelImageAnalyzer
+from src.infra.providers.aitunnel import SUPPORTED_MODELS
 from tests.support.vision import build_vision_png
 
 pytestmark = [pytest.mark.live_provider, pytest.mark.slow]

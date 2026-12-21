@@ -26,7 +26,7 @@ async def test_aitunnel_direct_recognize_smoke() -> None:
 
     from src.application.transcription.dtos import TranscriptionSpec
     from src.application.transcription.types import TranscriptionProfile
-    from src.infra.aitunnel import AiTunnelConfig, AiTunnelSpeechRecognizer
+    from src.infra.providers.aitunnel import AiTunnelConfig, AiTunnelSpeechRecognizer
 
     tmp = Path(os.getenv("TMP", "/tmp")) / "live-aitunnel.wav"
     tmp.write_bytes(build_pcm_wav(duration_ms=800))

@@ -69,7 +69,7 @@ def test_speechkit_async_lifecycle(client: TestClient) -> None:
 
     import json
 
-    from src.infra.yandex_cloud.speechkit.asynchronous.dtos import RecognitionEvent
+    from src.infra.providers.yandex_cloud.speechkit.asynchronous.dtos import RecognitionEvent
 
     line = rec.text.strip().splitlines()[0]
     payload = json.loads(line)

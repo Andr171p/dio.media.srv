@@ -10,9 +10,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.application.images.preparation import ImagePreparer
 from src.application.vision.analyzer import ImageAnalyzer
-from src.infra.aitunnel import AiTunnelConfig, AiTunnelImageAnalyzer
 from src.infra.database.connection import create_database
-from src.infra.imaging.vips import PyVipsConfig, PyVipsImagePreparer
+from src.infra.images.preparation.vips import PyVipsConfig, PyVipsImagePreparer
+from src.infra.providers.aitunnel import AiTunnelConfig, AiTunnelImageAnalyzer
 
 from .inference import log_inference_usage, make_inference_scope
 from .runtime import WorkerRuntime

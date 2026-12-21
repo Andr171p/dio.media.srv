@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from src.application.images.preparation import ImagePreparer
 from src.application.ocr.recognizer import OcrRecognizer
 from src.infra.database.connection import create_database
-from src.infra.imaging.vips import PyVipsConfig, PyVipsImagePreparer
+from src.infra.images.preparation.vips import PyVipsConfig, PyVipsImagePreparer
 
 from .inference import log_inference_usage, make_inference_scope
 from .runtime import WorkerRuntime
@@ -30,7 +30,7 @@ async def _build_recognizers(stack: AsyncExitStack, *, mode: OcrWorkerMode) -> M
     recognizers: dict[str, OcrRecognizer] = {}
 
     if mode in {"local", "all"}:
-        from src.infra.ocr.rapidocr import RapidOcrConfig, RapidOcrRecognizer
+        from src.infra.providers.rapidocr import RapidOcrConfig, RapidOcrRecognizer
 
         rapidocr_config = RapidOcrConfig()
         if rapidocr_config.detection_model_path.is_file() and rapidocr_config.recognition_model_path.is_file():
@@ -41,8 +41,8 @@ async def _build_recognizers(stack: AsyncExitStack, *, mode: OcrWorkerMode) -> M
             logger.warning("RapidOCR models not found under %s; local OCR provider disabled", rapidocr_config.model_dir)
 
     if mode in {"cloud", "all"}:
-        from src.infra.yandex_cloud.ocr import YandexOcrConfig
-        from src.infra.yandex_cloud.ocr.sync import YandexOcrRecognizer
+        from src.infra.providers.yandex_cloud.ocr import YandexOcrConfig
+        from src.infra.providers.yandex_cloud.ocr.sync import YandexOcrRecognizer
 
         yandex_ocr_config = YandexOcrConfig()  # type: ignore[call-arg]
         recognizers["yandex_cloud"] = YandexOcrRecognizer(yandex_ocr_config)

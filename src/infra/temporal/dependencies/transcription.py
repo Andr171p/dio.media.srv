@@ -9,11 +9,12 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.application.audio import AudioPreparationLimits, AudioProcessor, VoiceActivityDetector
 from src.application.transcription import AsyncSpeechRecognizer, SpeechRecognizer
-from src.infra.aitunnel import AiTunnelConfig, AiTunnelSpeechRecognizer
 from src.infra.database.connection import create_database
-from src.infra.ffmpeg import FFmpegAudioProcessor, MediaToolsConfig
-from src.infra.yandex_cloud.speechkit import SpeechKitConfig
-from src.infra.yandex_cloud.speechkit.asynchronous import SpeechKitAsyncSpeechRecognizer
+from src.infra.ffmpeg import MediaToolsConfig
+from src.infra.ffmpeg.audio import FFmpegAudioProcessor
+from src.infra.providers.aitunnel import AiTunnelConfig, AiTunnelSpeechRecognizer
+from src.infra.providers.yandex_cloud.speechkit import SpeechKitConfig
+from src.infra.providers.yandex_cloud.speechkit.asynchronous import SpeechKitAsyncSpeechRecognizer
 
 from .inference import log_inference_usage, make_inference_scope
 from .runtime import WorkerRuntime

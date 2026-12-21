@@ -12,7 +12,7 @@ import pytest
 from PIL import Image
 
 from src.application.images.exceptions import ImageTooLargeError, InvalidImageError, UnsupportedImageFormatError
-from src.infra.imaging.pillow import PillowConfig, PillowImagePreparer
+from src.infra.images.preparation.pillow import PillowConfig, PillowImagePreparer
 from tests.unit.imaging.conftest import encode_image
 
 

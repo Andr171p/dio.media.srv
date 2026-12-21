@@ -19,8 +19,8 @@ from src.application.vision.operations import prepare_vision
 from src.application.vision.publication import PublicationTransaction
 from src.domain.assets import BlobRef
 from src.domain.processing import ProcessingJob, ProcessingStatus
-from src.infra.aitunnel.vision import AiTunnelImageAnalyzer
-from src.infra.aitunnel.vision.consts import SUPPORTED_MODELS
+from src.infra.providers.aitunnel import AiTunnelImageAnalyzer
+from src.infra.providers.aitunnel import SUPPORTED_MODELS
 from src.infra.database.repositories import (
     SqlAlchemyAssetRepository,
     SqlAlchemyInferenceCallRepository,

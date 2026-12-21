@@ -57,7 +57,7 @@ def _prepared_from_png(path: Path):
 
 
 async def _run_rapidocr(samples: list[dict]) -> list[SampleMetrics]:
-    from src.infra.ocr.rapidocr import RapidOcrConfig, RapidOcrRecognizer
+    from src.infra.providers.rapidocr import RapidOcrConfig, RapidOcrRecognizer
 
     config = RapidOcrConfig()
     if not config.detection_model_path.is_file():
@@ -106,10 +106,8 @@ async def _run_rapidocr(samples: list[dict]) -> list[SampleMetrics]:
 
 
 async def _run_yandex(samples: list[dict]) -> list[SampleMetrics]:
-    from pydantic import SecretStr
-
-    from src.infra.yandex_cloud.ocr.config import YandexOcrConfig
-    from src.infra.yandex_cloud.ocr.sync import YandexOcrRecognizer
+    from src.infra.providers.yandex_cloud.ocr.config import YandexOcrConfig
+    from src.infra.providers.yandex_cloud.ocr import YandexOcrRecognizer
 
     if not os.getenv("YANDEX_OCR_API_KEY"):
         raise RuntimeError("YANDEX_OCR_API_KEY required for yandex_cloud benchmark")

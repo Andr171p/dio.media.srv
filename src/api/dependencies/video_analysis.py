@@ -8,8 +8,7 @@ from src.application.transcription.recognizer import AnySpeechRecognizer
 from src.application.video_analysis.dtos import VideoAnalysisSpec
 from src.application.video_analysis.operations import VIDEO_ANALYSIS_OPERATION, prepare_video_analysis
 from src.application.vision.config import VisionConfig
-from src.infra.aitunnel.config import AITUNNEL_PROVIDER
-from src.infra.aitunnel.vision.consts import SUPPORTED_MODELS
+from src.infra.providers.aitunnel.config import AITUNNEL_PROVIDER, SUPPORTED_VISION_MODELS
 
 
 def setup_video_analysis_operation(recognizers: Mapping[str, AnySpeechRecognizer]) -> None:
@@ -17,7 +16,7 @@ def setup_video_analysis_operation(recognizers: Mapping[str, AnySpeechRecognizer
         prepare_video_analysis,
         ocr_config=OcrConfig(),
         vision_config=VisionConfig(),
-        supported_vision_models={AITUNNEL_PROVIDER: SUPPORTED_MODELS},
+        supported_vision_models={AITUNNEL_PROVIDER: SUPPORTED_VISION_MODELS},
         transcription_config=TranscriptionConfig(),  # type: ignore[call-arg]
         recognizers=recognizers,
     )

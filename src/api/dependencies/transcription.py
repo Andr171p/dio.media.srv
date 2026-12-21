@@ -5,9 +5,9 @@ from src.application.processing import operations
 from src.application.transcription import TranscriptionSpec, preparation
 from src.application.transcription.config import TranscriptionConfig
 from src.application.transcription.recognizer import AnySpeechRecognizer
-from src.infra.aitunnel import AiTunnelConfig, AiTunnelSpeechRecognizer
-from src.infra.yandex_cloud.speechkit import SpeechKitConfig
-from src.infra.yandex_cloud.speechkit.asynchronous import SpeechKitAsyncSpeechRecognizer
+from src.infra.providers.aitunnel import AiTunnelConfig, AiTunnelSpeechRecognizer
+from src.infra.providers.yandex_cloud.speechkit import SpeechKitConfig
+from src.infra.providers.yandex_cloud.speechkit.asynchronous import SpeechKitAsyncSpeechRecognizer
 
 TRANSCRIBE_OPERATION = "transcribe"
 

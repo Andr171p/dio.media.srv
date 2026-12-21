@@ -11,8 +11,8 @@ from openai import AsyncOpenAI
 from pydantic import SecretStr
 
 from src.application.images.dtos import PreparedImage
-from src.infra.aitunnel.config import AiTunnelConfig
-from src.infra.aitunnel.vision import image_analyzer
+from src.infra.providers.aitunnel import AiTunnelConfig
+from src.infra.providers.aitunnel import image_analyzer
 from tests.unit.contracts.vision.http_exchange import AnalyzerContract, WireExchange
 
 

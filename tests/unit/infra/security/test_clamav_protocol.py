@@ -14,8 +14,8 @@ from src.application.security.exceptions import (
     ScannerUnavailableError,
 )
 from src.domain.assets.security import SecurityVerdict
-from src.infra.clamav.client import ClamAvClient, _parse_response, _parse_signature_database_at
-from src.infra.clamav.config import ClamAvConfig
+from src.infra.antivirus.clamav import ClamAvClient, _parse_response, _parse_signature_database_at
+from src.infra.antivirus.clamav.config import ClamAvConfig
 
 _FRAME = struct.Struct("!I")
 VERSION_RESPONSE = "ClamAV 1.4.2/27400/Fri May 30 10:00:00 2025"

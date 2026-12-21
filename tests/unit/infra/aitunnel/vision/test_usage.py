@@ -5,8 +5,8 @@ from decimal import Decimal
 import pytest
 
 from src.application.inference import ReportedCharge, UsageMetric
-from src.infra.aitunnel.vision.builders import map_usage
-from src.infra.aitunnel.vision.dtos import ChatCompletionUsage
+from src.infra.providers.aitunnel.vision.builders import map_usage
+from src.infra.providers.aitunnel.vision.dtos import ChatCompletionUsage
 
 pytestmark = pytest.mark.unit
 
