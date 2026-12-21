@@ -1,4 +1,4 @@
-""""""
+"""Операции с короткими транзакциями для отслеживания inference."""
 
 from uuid import UUID
 
@@ -104,7 +104,11 @@ async def handle_submission_error(
     if direct and error.request_id is not None:
         await register_request(call.id, error.request_id, scope=scope)
 
-    if error.error_type in {ProviderErrorType.REJECTED, ProviderErrorType.OPERATION_FAILED}:
+    if error.error_type in {
+        ProviderErrorType.REJECTED,
+        ProviderErrorType.OPERATION_FAILED,
+        ProviderErrorType.UNAVAILABLE,
+    }:
         await fail_call(call.id, error.code or error.error_type.value, scope=scope)
     else:
         await mark_unknown(call.id, scope=scope)

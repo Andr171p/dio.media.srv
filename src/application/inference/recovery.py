@@ -1,6 +1,7 @@
 import logging
 from uuid import UUID
 
+from ddf.application.exceptions import NotFoundError
 from ddf.application.storage import ObjectStorage, read_bytes
 from pydantic import BaseModel, ValidationError
 
@@ -110,10 +111,9 @@ class InferenceEnvelopeStore[R: BaseModel]:
     async def read(self, key: str, *, call_id: UUID) -> StoredInferenceResponse[R] | None:
         """Возвращает None исключительно при отсутствии объекта."""
 
-        # noinspection PyBroadException
         try:
             data = await read_bytes(self._storage, key, max_bytes=self._max_bytes)
-        except Exception:
+        except NotFoundError:
             return None
 
         try:

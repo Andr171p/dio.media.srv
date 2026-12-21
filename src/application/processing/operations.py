@@ -19,8 +19,6 @@ def register_operation[S: ProcessingSpec](
     processor_version: str = "1",
     result_version: int = 1,
 ) -> Callable[[Callable[[Asset, S], JsonObject]], Callable[[Asset, S], JsonObject]]:
-    """"""
-
     def decorator(prepare: Callable[[Asset, S], JsonObject]) -> Callable[[Asset, S], JsonObject]:
         key = (operation, schema_version)
 
@@ -53,4 +51,8 @@ def resolve_operation(operation: str, schema_version: int = 1) -> ProcessingPrep
     return prepare
 
 
-__all__ = ["register_operation", "resolve_operation"]
+def clear_operations() -> None:
+    _operations.clear()
+
+
+__all__ = ["clear_operations", "register_operation", "resolve_operation"]

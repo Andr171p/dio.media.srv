@@ -1,5 +1,8 @@
 """Подготовка и сохранение аудио и кадров."""
 
+from typing import Literal
+
+import asyncio
 import hashlib
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -23,6 +26,7 @@ from src.application.video.exceptions import UnsupportedVideoError, VideoLimitEx
 from src.application.video.preparation import CandidatesSelector, LocalPreparedFrames, VideoSlice, prepare_frames
 from src.application.video.probe import VideoInfo, VideoProber
 from src.application.video.track_selection import select_audio_stream, select_video_stream
+from src.application.video.types import FrameSelectionReason
 from src.domain.processing import ProcessingJob, ProcessingStatus
 
 from .config import VideoAnalysisConfig
@@ -37,8 +41,6 @@ from .dtos import (
 from .exceptions import PreparationConflictError, PreparationUnavailableError
 from .keys import preparation_manifest_key, prepared_audio_key, prepared_frame_key
 from .manifest import (
-    VISUAL_CAPABILITIES,
-    enabled_capabilities,
     read_manifest,
     resolve_processed_range,
     validate_execution,
@@ -53,6 +55,7 @@ type FramePreparationRunner = Callable[[FramePreparationTask], Awaitable[LocalPr
 type CandidateSelectorFactory = Callable[[SamplingPolicy], CandidatesSelector]
 
 _EMPTY_FRAMES = LocalPreparedFrames(frames=(), candidates_count=0, budget_blocked_candidates=0, total_bytes=0)
+_FRAME_UPLOAD_CONCURRENCY = 8
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,7 +95,10 @@ def _validate_job(job: ProcessingJob) -> tuple[VideoAnalysisSpec, VideoAnalysisE
     return spec, execution
 
 
-def _make_gap(processed: TimeRange, capability: str, reason: str) -> AnalysisGap:
+type GapCapability = Literal["transcription", "ocr", "vision"]
+
+
+def _make_gap(processed: TimeRange, capability: GapCapability, reason: str) -> AnalysisGap:
     if processed.end_ms is None:
         raise UnsupportedVideoError("Processed range end must be resolved")
 
@@ -105,7 +111,7 @@ async def _prepare_visual_frames(
     *,
     info: VideoInfo,
     processed: TimeRange,
-    capabilities: tuple[str, ...],
+    capabilities: tuple[GapCapability, ...],
     spec: VideoAnalysisSpec,
     execution: VideoAnalysisExecution,
     decoder: VideoDecoder,
@@ -235,7 +241,7 @@ def _build_manifest(
             size_bytes=frame.path.stat().st_size,
             width=frame.width,
             height=frame.height,
-            reason=frame.reason,
+            reason=FrameSelectionReason(frame.reason),
         )
         for frame in local_frames.frames
     )
@@ -269,6 +275,27 @@ def _build_manifest(
     )
 
 
+async def _upload_frames_parallel(
+    storage: ObjectStorage,
+    local_frames: LocalPreparedFrames,
+    manifest: PreparedVideoManifest,
+    *,
+    concurrency: int = _FRAME_UPLOAD_CONCURRENCY,
+) -> None:
+    if not local_frames.frames:
+        return
+
+    semaphore = asyncio.Semaphore(concurrency)
+
+    async def _upload_one(path: Path, object_key: str) -> None:
+        async with semaphore:
+            await upload_file(storage, path, object_key, "image/png")
+
+    async with asyncio.TaskGroup() as group:
+        for frame, ref in zip(local_frames.frames, manifest.frames, strict=True):
+            group.create_task(_upload_one(frame.path, ref.object_key))
+
+
 async def _upload_manifest_if_absent(
     storage: ObjectStorage,
     key: str,
@@ -282,8 +309,7 @@ async def _upload_manifest_if_absent(
     if len(content) > max_manifest_bytes:
         raise VideoLimitExceededError("Preparation manifest exceeds configured limit")
 
-    for frame, ref in zip(local_frames.frames, manifest.frames, strict=True):
-        await upload_file(storage, frame.path, ref.object_key, "image/png")
+    await _upload_frames_parallel(storage, local_frames, manifest)
 
     if prepared_audio is not None:
         await upload_file(storage, prepared_audio.path, prepared_audio.object_key, "audio/wav")
@@ -324,7 +350,8 @@ async def prepare_video(
 
     generation_id = uuid4()
 
-    visual = tuple(capability for capability in enabled_capabilities(spec) if capability in VISUAL_CAPABILITIES)
+    visual_caps: tuple[GapCapability, ...] = ("ocr", "vision")
+    visual: tuple[GapCapability, ...] = tuple(cap for cap in visual_caps if getattr(spec, cap) is not None)
     best_effort = spec.failure_policy == VideoFailurePolicy.BEST_EFFORT
 
     async with (

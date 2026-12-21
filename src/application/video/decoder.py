@@ -26,7 +26,7 @@ class FrameCandidate:
         Doc(
             "Позволяет закодировать полноценное изображение только тогда, "
             "когда selector принял решение о его использовании."
-        )
+        ),
     ] = field(repr=False, compare=False)
 
 

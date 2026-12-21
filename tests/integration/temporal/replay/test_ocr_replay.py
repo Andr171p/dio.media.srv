@@ -23,9 +23,10 @@ async def test_ocr_workflow_replay_when_history_present(name: str) -> None:
         pytest.skip(f"OCR history fixture missing: {history_path.name}")
 
     from temporalio.client import WorkflowHistory
+    from temporalio.contrib.pydantic import pydantic_data_converter
     from temporalio.worker import Replayer
 
     from src.infra.temporal.workflows.ocr import OcrWorkflow
 
     history = WorkflowHistory.from_json("ocr-replay", history_path.read_text(encoding="utf-8"))
-    await Replayer(workflows=[OcrWorkflow]).replay_workflow(history)
+    await Replayer(workflows=[OcrWorkflow], data_converter=pydantic_data_converter).replay_workflow(history)

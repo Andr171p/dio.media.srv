@@ -1,10 +1,5 @@
 """Test helpers for the processing operation registry."""
 
-from src.application.processing import operations as processing_operations
-
-
-def clear_operations() -> None:
-    processing_operations._operations.clear()
-
+from src.application.processing.operations import clear_operations
 
 __all__ = ["clear_operations"]

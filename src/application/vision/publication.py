@@ -1,24 +1,22 @@
-from collections.abc import Callable
-from contextlib import AbstractAsyncContextManager
-from dataclasses import dataclass
+"""Публикация результата Vision поверх общего ``processing.publication``."""
+
 from uuid import UUID
 
-from ddf.application.outbox import OutboxStore
 from ddf.application.storage import ObjectStorage, read_bytes
-from ddf.application.uow import UnitOfWork
-from ddf.application.utils import get_or_raise_not_found
 
-from src.application.assets import AssetRepository
-from src.application.assets.commands import create_generated_asset
-from src.application.assets.exceptions import GeneratedAssetConflictError, GeneratedAssetUnavailableError
 from src.application.inference import InferenceCall, InferenceStatus, StoredInferenceResponse
 from src.application.inference.exceptions import InferenceCallConflictError, InferenceResultUnavailableError
 from src.application.inference.keys import build_inference_result_key
 from src.application.inference.recovery import InferenceEnvelopeStore
-from src.application.processing import ProcessingJobRepository
-from src.application.processing.commands import complete_processing_job
 from src.application.processing.exceptions import ProcessingNotRunningError
-from src.domain.assets import Asset, AssetOrigin, AssetRef, BlobRef, FileMeta, generated_asset_id
+from src.application.processing.publication import (
+    PublicationScope,
+    PublicationTransaction,
+    publish_job_result,
+    read_staged_artifact_bytes,
+    stage_job_artifact,
+)
+from src.domain.assets import AssetRef
 from src.domain.processing import ProcessingJob, ProcessingStatus
 
 from .commands import MAX_VISION_RESULT_BYTES, VISION_INFERENCE_STEP
@@ -27,17 +25,6 @@ from .dtos import VisionExecution, VisionResult, VisionSummary
 VISION_CONTENT_TYPE = "application/json"
 VISION_FILENAME = "vision.json"
 VISION_ARTIFACT_TYPE = "vision"
-
-
-@dataclass(frozen=True, slots=True)
-class PublicationTransaction:
-    asset_repository: AssetRepository
-    job_repository: ProcessingJobRepository
-    outbox: OutboxStore
-    uow: UnitOfWork
-
-
-type PublicationScope = Callable[[], AbstractAsyncContextManager[PublicationTransaction]]
 
 
 def _result_key(job_id: UUID) -> str:
@@ -50,9 +37,6 @@ def _checkpoint_key(job: ProcessingJob, call: InferenceCall) -> str:
 
     if call.step != VISION_INFERENCE_STEP:
         raise InferenceCallConflictError(call.id, "step")
-
-    if call.attempt != 1:
-        raise InferenceCallConflictError(call.id, "attempt")
 
     model = VisionExecution.model_validate(job.execution).model
     if call.provider != model.provider or call.model != model.id:
@@ -67,7 +51,7 @@ def _checkpoint_key(job: ProcessingJob, call: InferenceCall) -> str:
     return call.result_key
 
 
-async def finalize_vision_result(job: ProcessingJob, call: InferenceCall, *, storage: ObjectStorage) -> None:
+async def finalize_vision_summary(job: ProcessingJob, call: InferenceCall, *, storage: ObjectStorage) -> VisionSummary:
     if job.status != ProcessingStatus.RUNNING:
         raise ProcessingNotRunningError(job.id)
 
@@ -91,32 +75,11 @@ async def finalize_vision_result(job: ProcessingJob, call: InferenceCall, *, sto
         if existing != result:
             raise InferenceCallConflictError(call.id, "vision_result")
 
+    return VisionSummary(kind=result.kind, description=result.description)
 
-async def _materialize_vision(job_id: UUID, *, storage: ObjectStorage, storage_id: str) -> tuple[BlobRef, FileMeta]:
-    asset_id = generated_asset_id(job_id, VISION_ARTIFACT_TYPE)
-    target_key = f"assets/{asset_id}/{VISION_FILENAME}"
-    data = await read_bytes(storage, _result_key(job_id), max_bytes=MAX_VISION_RESULT_BYTES)
-    VisionResult.model_validate_json(data)
 
-    created = await storage.upload_if_absent(data, target_key, VISION_CONTENT_TYPE)
-    object_meta = await storage.get_metadata(target_key)
-    if object_meta.size != len(data) or object_meta.content_type != VISION_CONTENT_TYPE:
-        raise GeneratedAssetConflictError(asset_id)
-
-    if not created:
-        existing = await read_bytes(
-            storage,
-            target_key,
-            version_id=object_meta.version_id,
-            max_bytes=MAX_VISION_RESULT_BYTES,
-        )
-        if existing != data:
-            raise GeneratedAssetConflictError(asset_id)
-
-    return (
-        BlobRef(storage_id=storage_id, key=target_key, version_id=object_meta.version_id),
-        FileMeta(filename=VISION_FILENAME, content_type=VISION_CONTENT_TYPE, size_bytes=len(data)),
-    )
+async def finalize_vision_result(job: ProcessingJob, call: InferenceCall, *, storage: ObjectStorage) -> None:
+    await finalize_vision_summary(job, call, storage=storage)
 
 
 async def stage_vision(
@@ -129,21 +92,17 @@ async def stage_vision(
     if job.status != ProcessingStatus.RUNNING:
         raise ProcessingNotRunningError(job.id)
 
-    blob, meta = await _materialize_vision(job.id, storage=storage, storage_id=storage_id)
-
-    async with scope() as tx:
-        asset = await create_generated_asset(
-            job.id,
-            VISION_ARTIFACT_TYPE,
-            blob=blob,
-            meta=meta,
-            asset_repository=tx.asset_repository,
-            job_repository=tx.job_repository,
-            outbox=tx.outbox,
-            uow=tx.uow,
-        )
-
-    return asset.id
+    VisionResult.model_validate_json(await read_bytes(storage, _result_key(job.id), max_bytes=MAX_VISION_RESULT_BYTES))
+    return await stage_job_artifact(
+        job.id,
+        artifact_type=VISION_ARTIFACT_TYPE,
+        filename=VISION_FILENAME,
+        content_type=VISION_CONTENT_TYPE,
+        storage=storage,
+        storage_id=storage_id,
+        scope=scope,
+        max_bytes=MAX_VISION_RESULT_BYTES,
+    )
 
 
 async def publish_vision(
@@ -153,39 +112,34 @@ async def publish_vision(
     storage: ObjectStorage,
     scope: PublicationScope,
 ) -> None:
-    if asset_id != generated_asset_id(job.id, VISION_ARTIFACT_TYPE):
-        raise GeneratedAssetConflictError(asset_id)
-
-    artifact = AssetRef(id=asset_id, type=VISION_ARTIFACT_TYPE)
-    if job.status == ProcessingStatus.SUCCEEDED:
-        if artifact not in job.artifacts:
-            raise GeneratedAssetConflictError(asset_id)
-
+    data = await read_staged_artifact_bytes(
+        job.id,
+        asset_id,
+        artifact_type=VISION_ARTIFACT_TYPE,
+        storage=storage,
+        scope=scope,
+        max_bytes=MAX_VISION_RESULT_BYTES,
+    )
+    if data is None:
         return
 
-    if job.status != ProcessingStatus.RUNNING:
-        raise ProcessingNotRunningError(job.id)
-
-    async with scope() as tx:
-        asset = await get_or_raise_not_found(tx.asset_repository.read, asset_id, Asset)
-
-    if asset.origin != AssetOrigin.GENERATED or asset.generated_by_job_id != job.id or asset.scope != job.scope:
-        raise GeneratedAssetConflictError(asset_id)
-
-    if not asset.is_ready or asset.blob is None:
-        raise GeneratedAssetUnavailableError(asset_id)
-
-    blob = asset.blob
-    data = await read_bytes(storage, blob.key, version_id=blob.version_id, max_bytes=MAX_VISION_RESULT_BYTES)
     result = VisionResult.model_validate_json(data)
+    await publish_job_result(
+        job.id,
+        result=VisionSummary(kind=result.kind, description=result.description),
+        artifacts=(AssetRef(id=asset_id, type=VISION_ARTIFACT_TYPE),),
+        scope=scope,
+    )
 
-    async with scope() as tx:
-        await complete_processing_job(
-            job.id,
-            result=VisionSummary(kind=result.kind, description=result.description),
-            artifacts=(artifact,),
-            asset_repository=tx.asset_repository,
-            job_repository=tx.job_repository,
-            outbox=tx.outbox,
-            uow=tx.uow,
-        )
+
+__all__ = [
+    "VISION_ARTIFACT_TYPE",
+    "VISION_CONTENT_TYPE",
+    "VISION_FILENAME",
+    "PublicationScope",
+    "PublicationTransaction",
+    "finalize_vision_result",
+    "finalize_vision_summary",
+    "publish_vision",
+    "stage_vision",
+]

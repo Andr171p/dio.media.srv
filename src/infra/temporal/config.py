@@ -74,3 +74,20 @@ class VisionWorkerConfig(BaseSettings):
         default=timedelta(seconds=60),
         description="Таймаут graceful shutdown worker",
     )
+
+
+class VideoWorkerConfig(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="VIDEO_WORKER_")
+
+    max_concurrent_activities: PositiveInt = Field(
+        default=2,
+        description="Параллельные Temporal activities подготовки видео на одном worker",
+    )
+    max_concurrent_preparations: PositiveInt = Field(
+        default=2,
+        description="Максимум одновременных декодирований PyAV в процессе",
+    )
+    graceful_shutdown_timeout: timedelta = Field(
+        default=timedelta(seconds=90),
+        description="Таймаут graceful shutdown video worker",
+    )

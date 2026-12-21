@@ -162,7 +162,8 @@ async def _upload_chunks_parallel(
 
     async with create_task_group() as group:
         for chunk in prepared.chunks:
-            await group.start_soon(upload_chunk, chunk)
+            # noinspection PyAsyncCall
+            group.start_soon(upload_chunk, chunk)
 
 
 __all__ = ["AudioNormalizationOptions", "AudioPreparationLimits", "prepare_audio"]

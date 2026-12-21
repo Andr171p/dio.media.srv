@@ -10,25 +10,19 @@ from .runtime import serve_workers
 
 def create_transcription_worker(client: Client, *, config: TranscriptionWorkerConfig) -> Worker:
     from src.infra.temporal.activities import transcription
-    from src.infra.temporal.workflows.transcription import TranscriptionWorkflow
 
     return Worker(
         client,
         task_queue=TRANSCRIPTION_TASK_QUEUE,
-        workflows=[TranscriptionWorkflow],
         activities=[
-            transcription.purge_processing_workspace_activity,
-            transcription.prepare_recognition_targets,
-            transcription.recognize_audio,
-            transcription.submit_recognition,
-            transcription.check_recognition,
-            transcription.collect_recognition,
-            transcription.merge_transcripts,
-            transcription.stage_transcript,
-            transcription.publish_transcript,
+            transcription.prepare_audio_chunks,
+            transcription.execute_speech_batch,
+            transcription.submit_speech_task,
+            transcription.check_speech_task,
+            transcription.collect_speech_task,
+            transcription.assemble_transcript_activity,
         ],
         max_concurrent_activities=config.max_concurrent_activities,
-        max_concurrent_workflow_tasks=config.max_concurrent_workflow_tasks,
         graceful_shutdown_timeout=config.graceful_shutdown_timeout,
     )
 

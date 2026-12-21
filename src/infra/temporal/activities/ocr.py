@@ -1,4 +1,4 @@
-"""OCR Temporal activities."""
+"""OCR Temporal capability activities."""
 
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
@@ -7,7 +7,7 @@ from src.application.inference import InferenceResultRef
 from src.application.ocr.commands import execute_ocr
 from src.application.ocr.dtos import OcrTask
 from src.infra.temporal.contracts import TaskOutcome
-from src.infra.temporal.dependencies.ocr import get_ocr_deps, image_preparer, inference_scope, storage
+from src.infra.temporal.dependencies.ocr import get_ocr_deps, inference_scope
 from src.infra.temporal.names import ActivityName
 
 from ._batching import run_capability_batch
@@ -21,14 +21,18 @@ async def execute_ocr_batch(tasks: tuple[OcrTask, ...]) -> tuple[TaskOutcome, ..
         provider = task.target.model.provider
 
         if (recognizer := deps.recognizers.get(provider)) is None:
-            raise ApplicationError(f"OCR provider unavailable: {provider}", non_retryable=True)
+            raise ApplicationError(
+                f"OCR provider unavailable: {provider}",
+                type="OcrProviderUnavailable",
+                non_retryable=True,
+            )
 
         return await execute_ocr(
             task,
             recognizer=recognizer,
-            preparer=image_preparer,
-            storage=storage,
+            preparer=deps.image_preparer,
+            storage=deps.storage,
             scope=inference_scope,
         )
 
-    return await run_capability_batch(tasks, get_step=lambda t: t.target.step, execute_one=_run_one(tasks))
+    return await run_capability_batch(tasks, get_step=lambda t: t.target.step, execute_one=_run_one)

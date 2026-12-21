@@ -20,7 +20,11 @@ class ProcessingJobRepository(Repository[ProcessingJob], LockableRepository[Proc
         """Возвращает производные ``Assets`` исходного файла."""
 
     async def list_by_asset(
-        self, asset_id: UUID, *, scope: AssetScope, pagination: OffsetPagination
+        self,
+        asset_id: UUID,
+        *,
+        scope: AssetScope,
+        pagination: OffsetPagination,
     ) -> Page[ProcessingJob]: ...
 
 

@@ -1,4 +1,4 @@
-"""Vision Temporal activities."""
+"""Vision Temporal capability activities."""
 
 from temporalio import activity
 
@@ -25,4 +25,4 @@ async def execute_vision_batch(tasks: tuple[VisionTask, ...]) -> tuple[TaskOutco
             scope=inference_scope,
         )
 
-    return await run_capability_batch(tasks, get_step=lambda t: t.target.step, execute_one=_run_one(tasks))
+    return await run_capability_batch(tasks, get_step=lambda t: t.target.step, execute_one=_run_one)

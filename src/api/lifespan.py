@@ -5,7 +5,7 @@ from ddf.infra.cache import InMemoryCache
 from ddf.infra.logging import LoggingConfig, configure_logging
 from fastapi import FastAPI
 
-from src.api.dependencies import db, ocr, storage, transcription, vision
+from src.api.dependencies import db, ocr, storage, transcription, video_analysis, vision
 from src.api.health import health_state
 from src.application.auth import Auth
 
@@ -21,16 +21,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         cleanup.push_async_callback(db.engine.dispose)
         cleanup.push_async_callback(storage.s3_client.close)
 
-        # Bootstrap transcription operations
         speech_recognizers = transcription.create_speech_recognizers()
-        transcription.setup_transcription_operation(speech_recognizers)
-
         for speech_recognizer in speech_recognizers.values():
             cleanup.push_async_callback(speech_recognizer.close)  # type: ignore[union-attr]
 
-        # Bootstrap image processing operations (ModelRef фиксируется при создании job)
+        transcription.setup_transcription_operation(speech_recognizers)
         ocr.setup_ocr_operation()
         vision.setup_vision_operation()
+        video_analysis.setup_video_analysis_operation(speech_recognizers)
 
         logging_config = LoggingConfig()
         configure_logging(logging_config)

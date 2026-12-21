@@ -1,7 +1,6 @@
 """Валидация, чтение и восстановление checkpoint."""
 
-from collections.abc import Mapping
-
+from ddf.application.exceptions import NotFoundError
 from ddf.application.storage import ObjectStorage, read_bytes
 from pydantic import ValidationError
 
@@ -43,39 +42,11 @@ def resolve_processed_range(spec: VideoAnalysisSpec, duration_ms: int) -> TimeRa
     return TimeRange(start_ms=requested.start_ms, end_ms=end_ms)
 
 
-def _is_missing_object(error: Exception) -> bool:
-    """Временный helper, так как DDF пока не отдаёт application error от метода ``download_stream``."""
-
-    current: BaseException | None = error
-    seen: set[int] = set()
-
-    while current is not None and id(current) not in seen:
-        seen.add(id(current))
-
-        if isinstance(current, FileNotFoundError):
-            return True
-
-        response = getattr(current, "response", None)
-
-        if isinstance(response, Mapping):
-            details = response.get("Error")
-
-            if isinstance(details, Mapping) and details.get("Code") == "NoSuchKey":
-                return True
-
-        current = current.__cause__
-
-    return False
-
-
 async def read_manifest(storage: ObjectStorage, key: str, *, max_bytes: int) -> PreparedVideoManifest | None:
     try:
         content = await read_bytes(storage, key, max_bytes=max_bytes)
-    except Exception as exc:
-        if _is_missing_object(exc):
-            return None
-
-        raise
+    except NotFoundError:
+        return None
 
     try:
         return PreparedVideoManifest.model_validate_json(content)

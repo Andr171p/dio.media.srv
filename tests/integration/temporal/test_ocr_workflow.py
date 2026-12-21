@@ -1,6 +1,6 @@
 """OcrWorkflow orchestration с fake activities на реальных task queues.
 
-Гарантии: happy path, terminal skip, recognition fail → FAILED, cancel без publish.
+Гарантии: happy path, terminal skip, recognition fail → FAILED, 429 retry (attempt+1), cancel без publish.
 """
 
 from __future__ import annotations
@@ -9,16 +9,28 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
+from ddf.application.storage import StoredObjectRef
 from temporalio import activity
 from temporalio.client import WorkflowFailureError
-from temporalio.exceptions import ApplicationError
+from temporalio.contrib.pydantic import pydantic_data_converter
+from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 
+from src.application.images.dtos import RawImageSource
+from src.application.inference import InferenceResultRef, InferenceTarget, ModelRef
 from src.application.ingestion.dtos import ScanTarget
+from src.application.ocr.dtos import OcrTask
 from src.domain.assets.security import SecurityReport, SecurityVerdict
 from src.domain.assets.vo import BlobRef
 from src.domain.processing import ProcessingStatus
-from src.infra.temporal.contracts import ApplySecurityReportInput, ScanOutcome
+from src.infra.temporal.contracts import (
+    ApplySecurityReportInput,
+    CompleteProcessingInput,
+    FinalizeInferenceInput,
+    ScanOutcome,
+    StageArtifactInput,
+    TaskOutcome,
+)
 from src.infra.temporal.dispatch import WORKFLOW_ROUTES
 from src.infra.temporal.names import ActivityName
 from src.infra.temporal.queues import (
@@ -27,6 +39,7 @@ from src.infra.temporal.queues import (
     OCR_LOCAL_TASK_QUEUE,
     PROCESSING_TASK_QUEUE,
     SECURITY_QUEUE,
+    STORAGE_QUEUE,
 )
 from src.infra.temporal.workflows.ocr import OcrWorkflow
 
@@ -40,18 +53,20 @@ class OcrFakes:
         start_status: ProcessingStatus = ProcessingStatus.RUNNING,
         provider: str = "rapidocr",
         fail_recognize: bool = False,
+        rate_limit_once: bool = False,
         asset_already_ready: bool = False,
     ) -> None:
         self.job_id = uuid4()
         self.start_status = start_status
         self.provider = provider
         self.fail_recognize = fail_recognize
+        self.rate_limit_once = rate_limit_once
         self.asset_already_ready = asset_already_ready
         self.asset_id = uuid4()
         self.call_id = uuid4()
 
         self.start_calls: list[UUID] = []
-        self.resolve_provider_calls: list[UUID] = []
+        self.build_task_calls: list[UUID] = []
         self.recognize_calls: list[tuple[UUID, int]] = []
         self.finalize_calls: list[tuple[UUID, UUID]] = []
         self.stage_calls: list[UUID] = []
@@ -63,7 +78,7 @@ class OcrFakes:
         self.confirm_calls: list[UUID] = []
         self.fail_calls: list[tuple[UUID, str]] = []
 
-    def activities(self) -> tuple[list, list, list, list, list]:
+    def activities(self) -> tuple[list, list, list, list, list, list]:
         fakes = self
 
         @activity.defn(name=ActivityName.START_PROCESSING)
@@ -85,26 +100,59 @@ class OcrFakes:
             fakes.fail_calls.append((job_id, failure_code))
             return ProcessingStatus.FAILED
 
-        @activity.defn(name=ActivityName.RESOLVE_OCR_PROVIDER)
-        async def resolve_provider(job_id: UUID) -> str:
-            fakes.resolve_provider_calls.append(job_id)
-            return fakes.provider
+        @activity.defn(name=ActivityName.BUILD_OCR_TASK)
+        async def build_task(job_id: UUID) -> OcrTask:
+            fakes.build_task_calls.append(job_id)
+            source_key = f"assets/{job_id}/input.png"
+            return OcrTask(
+                target=InferenceTarget(
+                    job_id=job_id,
+                    step="recognize",
+                    model=ModelRef(provider=fakes.provider, id="test-model"),
+                    source_key=source_key,
+                ),
+                source=RawImageSource(ref=StoredObjectRef(key=source_key)),
+                languages=("en", "ru"),
+            )
 
-        @activity.defn(name=ActivityName.RECOGNIZE_IMAGE)
-        async def recognize(job_id: UUID, attempt: int = 1) -> UUID:
-            fakes.recognize_calls.append((job_id, attempt))
-            if fakes.fail_recognize:
-                raise ApplicationError("provider down", type="ProviderUnavailable", non_retryable=True)
-            return fakes.call_id
+        @activity.defn(name=ActivityName.EXECUTE_OCR_BATCH)
+        async def execute_batch(tasks: tuple[OcrTask, ...]) -> tuple[TaskOutcome, ...]:
+            outcomes: list[TaskOutcome] = []
+            for task in tasks:
+                fakes.recognize_calls.append((task.target.job_id, task.target.attempt))
+                if fakes.fail_recognize:
+                    outcomes.append(
+                        TaskOutcome(step=task.target.step, error_kind="permanent", error_code="ProviderUnavailable")
+                    )
+                elif fakes.rate_limit_once and task.target.attempt == 1:
+                    outcomes.append(
+                        TaskOutcome(
+                            step=task.target.step,
+                            error_kind="retryable",
+                            error_code="rate_limited",
+                            retry_after_seconds=0.5,
+                        )
+                    )
+                else:
+                    outcomes.append(
+                        TaskOutcome(
+                            step=task.target.step,
+                            ref=InferenceResultRef(
+                                call_id=fakes.call_id,
+                                object_key=f"processing/{task.target.job_id}/inference/{fakes.call_id}/response.json",
+                            ),
+                        )
+                    )
+            return tuple(outcomes)
 
         @activity.defn(name=ActivityName.FINALIZE_OCR)
-        async def finalize(job_id: UUID, call_id: UUID) -> str:
-            fakes.finalize_calls.append((job_id, call_id))
-            return f"processing/{job_id}/result/ocr.json"
+        async def finalize(request: FinalizeInferenceInput) -> dict[str, object]:
+            fakes.finalize_calls.append((request.job_id, request.result_ref.call_id))
+            return {"text": "ok", "width": 100, "height": 50, "lines": []}
 
-        @activity.defn(name=ActivityName.STAGE_OCR)
-        async def stage(job_id: UUID) -> UUID:
-            fakes.stage_calls.append(job_id)
+        @activity.defn(name=ActivityName.STAGE_ARTIFACT)
+        async def stage(request: StageArtifactInput) -> UUID:
+            fakes.stage_calls.append(request.job_id)
             return fakes.asset_id
 
         @activity.defn(name=ActivityName.RESOLVE_SCAN_TARGET)
@@ -140,31 +188,44 @@ class OcrFakes:
         async def apply_report(request: ApplySecurityReportInput) -> None:
             fakes.apply_calls.append(request)
 
-        @activity.defn(name=ActivityName.PUBLISH_OCR)
-        async def publish(job_id: UUID, asset_id: UUID) -> None:
-            fakes.publish_calls.append((job_id, asset_id))
+        @activity.defn(name=ActivityName.COMPLETE_PROCESSING)
+        async def complete(request: CompleteProcessingInput) -> None:
+            for item in request.artifacts:
+                fakes.publish_calls.append((request.job_id, item.asset_id))
 
         @activity.defn(name=ActivityName.PURGE_PROCESSING_WORKSPACE)
         async def purge(job_id: UUID) -> None:
             fakes.purge_calls.append(job_id)
 
-        processing = [start_processing, confirm_cancellation, request_cancellation, fail_processing]
-        ocr = [resolve_provider, recognize, finalize, stage, publish, purge]
+        processing = [
+            start_processing,
+            confirm_cancellation,
+            request_cancellation,
+            fail_processing,
+            build_task,
+            finalize,
+            stage,
+            complete,
+        ]
+        ocr = [execute_batch]
         core = [resolve_scan_target, apply_report]
         security = [scan_asset]
-        return processing, ocr, ocr, core, security
+        storage = [purge]
+        return processing, ocr, ocr, core, security, storage
 
 
-async def _execute(env, fakes: OcrFakes) -> None:
-    processing, ocr_local, ocr_cloud, core, security = fakes.activities()
+async def _execute(fakes: OcrFakes) -> None:
+    processing, ocr_local, ocr_cloud, core, security, storage = fakes.activities()
     _, start_queue = WORKFLOW_ROUTES["ocr"]
 
     async with (
-        Worker(env.client, task_queue=PROCESSING_TASK_QUEUE, activities=processing),
-        Worker(env.client, task_queue=OCR_LOCAL_TASK_QUEUE, activities=ocr_local, workflows=[OcrWorkflow]),
+        await WorkflowEnvironment.start_time_skipping(data_converter=pydantic_data_converter) as env,
+        Worker(env.client, task_queue=PROCESSING_TASK_QUEUE, activities=processing, workflows=[OcrWorkflow]),
+        Worker(env.client, task_queue=OCR_LOCAL_TASK_QUEUE, activities=ocr_local),
         Worker(env.client, task_queue=OCR_CLOUD_TASK_QUEUE, activities=ocr_cloud),
         Worker(env.client, task_queue=CORE_QUEUE, activities=core),
         Worker(env.client, task_queue=SECURITY_QUEUE, activities=security),
+        Worker(env.client, task_queue=STORAGE_QUEUE, activities=storage),
     ):
         await env.client.execute_workflow(
             OcrWorkflow.run,
@@ -175,10 +236,10 @@ async def _execute(env, fakes: OcrFakes) -> None:
 
 
 @pytest.mark.asyncio
-async def test_cancelling_job_skips_recognition(temporal_env) -> None:
+async def test_cancelling_job_skips_recognition() -> None:
     fakes = OcrFakes(start_status=ProcessingStatus.CANCELLING)
 
-    await _execute(temporal_env, fakes)
+    await _execute(fakes)
 
     assert fakes.confirm_calls == [fakes.job_id]
     assert fakes.recognize_calls == []
@@ -187,10 +248,10 @@ async def test_cancelling_job_skips_recognition(temporal_env) -> None:
 
 
 @pytest.mark.asyncio
-async def test_terminal_job_does_not_recognize(temporal_env) -> None:
+async def test_terminal_job_does_not_recognize() -> None:
     fakes = OcrFakes(start_status=ProcessingStatus.SUCCEEDED)
 
-    await _execute(temporal_env, fakes)
+    await _execute(fakes)
 
     assert fakes.recognize_calls == []
     assert fakes.publish_calls == []
@@ -198,12 +259,12 @@ async def test_terminal_job_does_not_recognize(temporal_env) -> None:
 
 
 @pytest.mark.asyncio
-async def test_happy_path_publishes_after_security(temporal_env) -> None:
+async def test_happy_path_publishes_after_security() -> None:
     fakes = OcrFakes(provider="rapidocr")
 
-    await _execute(temporal_env, fakes)
+    await _execute(fakes)
 
-    assert fakes.resolve_provider_calls == [fakes.job_id]
+    assert fakes.build_task_calls == [fakes.job_id]
     assert fakes.recognize_calls == [(fakes.job_id, 1)]
     assert fakes.finalize_calls == [(fakes.job_id, fakes.call_id)]
     assert fakes.stage_calls == [fakes.job_id]
@@ -213,23 +274,22 @@ async def test_happy_path_publishes_after_security(temporal_env) -> None:
 
 
 @pytest.mark.asyncio
-async def test_cloud_provider_still_completes(temporal_env) -> None:
-    fakes = OcrFakes(provider="yandex_cloud")
+async def test_cloud_provider_retries_rate_limit_with_incremented_attempt() -> None:
+    fakes = OcrFakes(provider="yandex_cloud", rate_limit_once=True)
 
-    await _execute(temporal_env, fakes)
+    await _execute(fakes)
 
-    assert fakes.recognize_calls == [(fakes.job_id, 1)]
+    assert fakes.recognize_calls == [(fakes.job_id, 1), (fakes.job_id, 2)]
     assert fakes.publish_calls == [(fakes.job_id, fakes.asset_id)]
 
 
 @pytest.mark.asyncio
-async def test_recognition_failure_fails_job(temporal_env) -> None:
+async def test_recognition_failure_fails_job() -> None:
     fakes = OcrFakes(fail_recognize=True)
 
     with pytest.raises(WorkflowFailureError):
-        await _execute(temporal_env, fakes)
+        await _execute(fakes)
 
-    assert fakes.fail_calls
-    assert fakes.fail_calls[0][0] == fakes.job_id
+    assert fakes.fail_calls == [(fakes.job_id, "ProviderUnavailable")]
     assert fakes.publish_calls == []
     assert fakes.purge_calls == [fakes.job_id]

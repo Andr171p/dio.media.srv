@@ -8,6 +8,7 @@ from datetime import timedelta
 from uuid import UUID, uuid4
 
 import pytest
+from ddf.application.storage import StoredObjectRef
 from temporalio import activity
 from temporalio.client import WorkflowFailureError
 from temporalio.contrib.pydantic import pydantic_data_converter
@@ -15,10 +16,26 @@ from temporalio.exceptions import ApplicationError, is_cancelled_exception
 from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 
+from src.application.images.dtos import RawImageSource
+from src.application.inference import InferenceResultRef, InferenceTarget, ModelRef
 from src.application.ingestion.dtos import ScanTarget
+from src.application.ocr.dtos import OcrTask
+from src.application.vision.dtos import VisionTask
 from src.domain.processing import ProcessingStatus
+from src.infra.temporal.contracts import (
+    CompleteProcessingInput,
+    FinalizeInferenceInput,
+    StageArtifactInput,
+    TaskOutcome,
+)
 from src.infra.temporal.names import ActivityName
-from src.infra.temporal.queues import CORE_QUEUE, OCR_LOCAL_TASK_QUEUE, PROCESSING_TASK_QUEUE, VISION_TASK_QUEUE
+from src.infra.temporal.queues import (
+    CORE_QUEUE,
+    OCR_LOCAL_TASK_QUEUE,
+    PROCESSING_TASK_QUEUE,
+    STORAGE_QUEUE,
+    VISION_TASK_QUEUE,
+)
 from src.infra.temporal.workflows.ocr import OcrWorkflow
 from src.infra.temporal.workflows.vision import VisionWorkflow
 
@@ -28,11 +45,10 @@ pytestmark = pytest.mark.integration
 @dataclass(frozen=True)
 class DirectOperation:
     workflow: type[OcrWorkflow] | type[VisionWorkflow]
-    queue: str
-    inference: str
+    compute_queue: str
+    build_task: str
+    batch_execute: str
     finalize: str
-    stage: str
-    publish: str
 
 
 DIRECT_OPERATIONS = [
@@ -40,10 +56,9 @@ DIRECT_OPERATIONS = [
         DirectOperation(
             OcrWorkflow,
             OCR_LOCAL_TASK_QUEUE,
-            ActivityName.RECOGNIZE_IMAGE,
+            ActivityName.BUILD_OCR_TASK,
+            ActivityName.EXECUTE_OCR_BATCH,
             ActivityName.FINALIZE_OCR,
-            ActivityName.STAGE_OCR,
-            ActivityName.PUBLISH_OCR,
         ),
         id="ocr",
     ),
@@ -51,10 +66,9 @@ DIRECT_OPERATIONS = [
         DirectOperation(
             VisionWorkflow,
             VISION_TASK_QUEUE,
-            ActivityName.ANALYZE_IMAGE,
+            ActivityName.BUILD_VISION_TASK,
+            ActivityName.EXECUTE_VISION_BATCH,
             ActivityName.FINALIZE_VISION,
-            ActivityName.STAGE_VISION,
-            ActivityName.PUBLISH_VISION,
         ),
         id="vision",
     ),
@@ -83,7 +97,7 @@ class Lifecycle:
     failure_code: str | None = None
     cleanup_attempted: bool = False
 
-    def processing_activities(self) -> list[Callable]:
+    def processing_activities(self, operation: DirectOperation) -> list[Callable]:
         @activity.defn(name=ActivityName.START_PROCESSING)
         async def start(job_id: UUID) -> ProcessingStatus:
             assert job_id == self.job_id
@@ -108,46 +122,90 @@ class Lifecycle:
             self.status = ProcessingStatus.CANCELLED
             return self.status
 
-        return [start, fail, request_cancel, confirm_cancel]
+        @activity.defn(name=ActivityName.BUILD_OCR_TASK)
+        async def build_ocr_task(job_id: UUID) -> OcrTask:
+            assert job_id == self.job_id
+            key = f"assets/{job_id}/img.png"
+            return OcrTask(
+                target=InferenceTarget(
+                    job_id=job_id,
+                    step="recognize",
+                    model=ModelRef(provider="rapidocr", id="m1"),
+                    source_key=key,
+                ),
+                source=RawImageSource(ref=StoredObjectRef(key=key)),
+                languages=("ru",),
+            )
 
-    def operation_activities(self, operation: DirectOperation) -> list[Callable]:
-        async def infer(job_id: UUID) -> UUID:
+        @activity.defn(name=ActivityName.BUILD_VISION_TASK)
+        async def build_vision_task(job_id: UUID) -> VisionTask:
+            assert job_id == self.job_id
+            key = f"assets/{job_id}/img.png"
+            return VisionTask(
+                target=InferenceTarget(
+                    job_id=job_id,
+                    step="analyze",
+                    model=ModelRef(provider="aitunnel", id="m1"),
+                    source_key=key,
+                ),
+                source=RawImageSource(ref=StoredObjectRef(key=key)),
+                language="ru",
+                prompt_version="v1",
+                prompt="Describe",
+                max_output_tokens=256,
+                max_image_side=1280,
+            )
+
+        @activity.defn(name=operation.finalize)
+        async def finalize(request: FinalizeInferenceInput) -> dict[str, object]:
+            assert request.job_id == self.job_id and request.result_ref.call_id == self.call_id
+            return {"ok": True}
+
+        @activity.defn(name=ActivityName.STAGE_ARTIFACT)
+        async def stage(request: StageArtifactInput) -> UUID:
+            assert request.job_id == self.job_id
+            return self.artifact_id
+
+        @activity.defn(name=ActivityName.COMPLETE_PROCESSING)
+        async def complete(request: CompleteProcessingInput) -> None:
+            assert request.job_id == self.job_id
+            if self.retry_publication and activity.info().attempt == 1:
+                raise ApplicationError("publication temporarily unavailable")
+            assert self.status is ProcessingStatus.RUNNING
+            self.published = request.artifacts[0].asset_id
+            self.status = ProcessingStatus.SUCCEEDED
+
+        builder = build_ocr_task if operation.workflow is OcrWorkflow else build_vision_task
+        return [start, fail, request_cancel, confirm_cancel, builder, finalize, stage, complete]
+
+    def compute_activities(self) -> list[Callable]:
+        async def _infer(step: str, job_id: UUID) -> tuple[TaskOutcome, ...]:
             assert job_id == self.job_id
             self.inference_attempts += 1
             self.started_inference.set()
             if self.inference_fails:
-                raise ApplicationError("model rejected", type="ModelRejected", non_retryable=True)
+                return (TaskOutcome(step=step, error_kind="permanent", error_code="ModelRejected"),)
             while self.block_inference:
                 activity.heartbeat()
                 await asyncio.sleep(0.1)
-            return self.call_id
+            return (
+                TaskOutcome(
+                    step=step,
+                    ref=InferenceResultRef(call_id=self.call_id, object_key=f"processing/{job_id}/resp.json"),
+                ),
+            )
 
-        @activity.defn(name=ActivityName.RECOGNIZE_IMAGE)
-        async def recognize(job_id: UUID, attempt: int) -> UUID:
-            return await infer(job_id)
+        @activity.defn(name=ActivityName.EXECUTE_OCR_BATCH)
+        async def ocr_batch(tasks: tuple[OcrTask, ...]) -> tuple[TaskOutcome, ...]:
+            return await _infer(tasks[0].target.step, tasks[0].target.job_id)
 
-        @activity.defn(name=ActivityName.ANALYZE_IMAGE)
-        async def analyze(job_id: UUID) -> UUID:
-            return await infer(job_id)
+        @activity.defn(name=ActivityName.EXECUTE_VISION_BATCH)
+        async def vision_batch(tasks: tuple[VisionTask, ...]) -> tuple[TaskOutcome, ...]:
+            return await _infer(tasks[0].target.step, tasks[0].target.job_id)
 
-        @activity.defn(name=operation.finalize)
-        async def finalize(job_id: UUID, call_id: UUID) -> None:
-            assert job_id == self.job_id and call_id == self.call_id
+        return [ocr_batch, vision_batch]
 
-        @activity.defn(name=operation.stage)
-        async def stage(job_id: UUID) -> UUID:
-            assert job_id == self.job_id
-            return self.artifact_id
-
-        @activity.defn(name=operation.publish)
-        async def publish(job_id: UUID, artifact_id: UUID) -> None:
-            assert job_id == self.job_id
-            if self.retry_publication and activity.info().attempt == 1:
-                raise ApplicationError("publication temporarily unavailable")
-            assert self.status is ProcessingStatus.RUNNING
-            self.published = artifact_id
-            self.status = ProcessingStatus.SUCCEEDED
-
+    def storage_activities(self) -> list[Callable]:
         @activity.defn(name=ActivityName.PURGE_PROCESSING_WORKSPACE)
         async def purge(job_id: UUID) -> None:
             assert job_id == self.job_id
@@ -155,23 +213,13 @@ class Lifecycle:
             if self.fail_cleanup:
                 raise ApplicationError("storage unavailable", non_retryable=True)
 
-        @activity.defn(name=ActivityName.RESOLVE_OCR_PROVIDER)
-        async def resolve_provider(job_id: UUID) -> str:
-            assert job_id == self.job_id
-            return "rapidocr"
-
-        activities = [finalize, stage, publish, purge]
-        if operation.workflow is OcrWorkflow:
-            activities.extend((resolve_provider, recognize))
-        else:
-            activities.append(analyze)
-        return activities
+        return [purge]
 
     def core_activities(self) -> list[Callable]:
         @activity.defn(name=ActivityName.RESOLVE_SCAN_TARGET)
         async def resolve_target(asset_id: UUID) -> ScanTarget | None:
             assert asset_id == self.artifact_id
-            return None  # The staged artifact is already ready.
+            return None
 
         return [resolve_target]
 
@@ -183,13 +231,18 @@ async def _workers(
     lifecycle: Lifecycle,
 ) -> AsyncIterator[None]:
     async with (
-        Worker(env.client, task_queue=PROCESSING_TASK_QUEUE, activities=lifecycle.processing_activities()),
-        Worker(env.client, task_queue=CORE_QUEUE, activities=lifecycle.core_activities()),
         Worker(
             env.client,
-            task_queue=operation.queue,
+            task_queue=PROCESSING_TASK_QUEUE,
             workflows=[operation.workflow],
-            activities=lifecycle.operation_activities(operation),
+            activities=lifecycle.processing_activities(operation),
+        ),
+        Worker(env.client, task_queue=CORE_QUEUE, activities=lifecycle.core_activities()),
+        Worker(env.client, task_queue=STORAGE_QUEUE, activities=lifecycle.storage_activities()),
+        Worker(
+            env.client,
+            task_queue=operation.compute_queue,
+            activities=lifecycle.compute_activities(),
             max_heartbeat_throttle_interval=timedelta(seconds=1),
         ),
     ):
@@ -210,7 +263,7 @@ async def test_direct_workflow_reaches_success(
             operation.workflow.run,
             lifecycle.job_id,
             id=f"processing:{lifecycle.job_id}",
-            task_queue=operation.queue,
+            task_queue=PROCESSING_TASK_QUEUE,
         )
         await handle.result()
 
@@ -230,30 +283,32 @@ async def test_direct_workflow_resumes_on_replacement_worker(
     client = direct_env.client
 
     async with (
-        Worker(client, task_queue=PROCESSING_TASK_QUEUE, activities=lifecycle.processing_activities()),
         Worker(client, task_queue=CORE_QUEUE, activities=lifecycle.core_activities()),
-        Worker(client, task_queue=operation.queue, activities=lifecycle.operation_activities(operation)),
+        Worker(client, task_queue=STORAGE_QUEUE, activities=lifecycle.storage_activities()),
+        Worker(client, task_queue=operation.compute_queue, activities=lifecycle.compute_activities()),
     ):
         try:
             async with Worker(
                 client,
-                task_queue=operation.queue,
+                task_queue=PROCESSING_TASK_QUEUE,
                 workflows=[operation.workflow],
+                activities=lifecycle.processing_activities(operation),
                 max_cached_workflows=0,
             ):
                 handle = await client.start_workflow(
                     operation.workflow.run,
                     lifecycle.job_id,
                     id=f"processing:{lifecycle.job_id}",
-                    task_queue=operation.queue,
+                    task_queue=PROCESSING_TASK_QUEUE,
                 )
                 await asyncio.wait_for(lifecycle.started_inference.wait(), timeout=20)
         finally:
             lifecycle.block_inference = False
         async with Worker(
             client,
-            task_queue=operation.queue,
+            task_queue=PROCESSING_TASK_QUEUE,
             workflows=[operation.workflow],
+            activities=lifecycle.processing_activities(operation),
             max_cached_workflows=0,
         ):
             await asyncio.wait_for(handle.result(), timeout=30)
@@ -277,7 +332,7 @@ async def test_direct_inference_failure_prevents_publication(
                 operation.workflow.run,
                 lifecycle.job_id,
                 id=f"processing:{lifecycle.job_id}",
-                task_queue=operation.queue,
+                task_queue=PROCESSING_TASK_QUEUE,
             )
 
     assert lifecycle.status is ProcessingStatus.FAILED
@@ -301,7 +356,7 @@ async def test_direct_workflow_cancellation_prevents_publication(
             operation.workflow.run,
             lifecycle.job_id,
             id=f"processing:{lifecycle.job_id}",
-            task_queue=operation.queue,
+            task_queue=PROCESSING_TASK_QUEUE,
         )
         if in_flight:
             await asyncio.wait_for(lifecycle.started_inference.wait(), timeout=20)

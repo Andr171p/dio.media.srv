@@ -1,110 +1,78 @@
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 from functools import partial
 
+from ddf.infra.database.sqlalchemy import PostgresConfig
 from ddf.infra.s3 import S3Client, S3Config
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from src.application.audio import AudioPreparationLimits, VoiceActivityDetector
+from src.application.audio import AudioPreparationLimits, AudioProcessor, VoiceActivityDetector
 from src.application.transcription import AsyncSpeechRecognizer, SpeechRecognizer
-from src.application.transcription.publication import PublicationTransaction
 from src.infra.aitunnel import AiTunnelConfig, AiTunnelSpeechRecognizer
+from src.infra.database.connection import create_database
 from src.infra.ffmpeg import FFmpegAudioProcessor, MediaToolsConfig
 from src.infra.yandex_cloud.speechkit import SpeechKitConfig
 from src.infra.yandex_cloud.speechkit.asynchronous import SpeechKitAsyncSpeechRecognizer
 
 from .inference import log_inference_usage, make_inference_scope
-from .processing import ProcessingDeps, build_processing_deps
 from .runtime import WorkerRuntime
 from .session import make_session_factory
-
-# --- process-lifetime (module-level) ---
-
-s3_config = S3Config()
-storage = multipart_storage = s3_client = S3Client(s3_config)
-
-media_tools_config = MediaToolsConfig()
-audio_processor = ffmpeg_audio_processor = FFmpegAudioProcessor(media_tools_config)
-
-aitunnel_config = AiTunnelConfig()  # type: ignore[call-arg]
-aitunnel_speech_recognizer = AiTunnelSpeechRecognizer(aitunnel_config)
-
-speechkit_config = SpeechKitConfig()  # type: ignore[call-arg]
-speechkit_async_speech_recognizer = SpeechKitAsyncSpeechRecognizer(speechkit_config)
-
-# Direct speech recognizers registry, format: [provider]: [provider_recognizer_iml]
-direct_recognizers: dict[str, SpeechRecognizer] = {
-    "aitunnel": aitunnel_speech_recognizer,
-    # Register new provider recognizer here
-}
-
-# Async speech recognizers registry, format: [provider]: [provider_recognizer_iml]
-async_recognizers: dict[str, AsyncSpeechRecognizer] = {
-    "yandex_cloud": speechkit_async_speech_recognizer,
-    # Register new provider recognizer here
-}
 
 
 @dataclass(frozen=True, slots=True)
 class TranscriptionDeps:
-    processing: ProcessingDeps
-
+    sessionmaker: async_sessionmaker[AsyncSession]
+    storage: S3Client
+    audio_processor: AudioProcessor
     vad: VoiceActivityDetector
     limits: AudioPreparationLimits
-
+    direct_recognizers: Mapping[str, SpeechRecognizer]
+    async_recognizers: Mapping[str, AsyncSpeechRecognizer]
     _exit_stack: AsyncExitStack
-
-    @property
-    def sessionmaker(self) -> async_sessionmaker[AsyncSession]:
-        return self.processing.sessionmaker
 
     async def close(self) -> None:
         await self._exit_stack.aclose()
 
 
-# --- runtime wiring ---
-
 runtime = WorkerRuntime[TranscriptionDeps]("transcription_worker_deps")
 get_transcription_deps: Callable[[], TranscriptionDeps] = runtime.get
 session_factory = make_session_factory(get_transcription_deps)
-
 inference_scope = make_inference_scope(session_factory, publish_usage=log_inference_usage)
-
-
-@asynccontextmanager
-async def publication_scope() -> AsyncIterator[PublicationTransaction]:
-    deps = get_transcription_deps()
-
-    async with session_factory() as session:
-        yield PublicationTransaction(
-            asset_repository=deps.processing.asset_repository(session),
-            job_repository=deps.processing.job_repository(session),
-            outbox=deps.processing.outbox(session),
-            uow=session,
-        )
 
 
 async def build_transcription_deps(*, limits: AudioPreparationLimits) -> TranscriptionDeps:
     stack = AsyncExitStack()
 
     try:
-        processing = await build_processing_deps()
-        stack.push_async_callback(processing.close)
+        engine, sessionmaker = create_database(PostgresConfig())
+        stack.push_async_callback(engine.dispose)
 
+        storage = S3Client(S3Config())
         stack.push_async_callback(storage.close)
-        stack.push_async_callback(aitunnel_speech_recognizer.close)
-        stack.push_async_callback(speechkit_async_speech_recognizer.close)
+
+        audio_processor = FFmpegAudioProcessor(MediaToolsConfig())
+
+        aitunnel_recognizer = AiTunnelSpeechRecognizer(AiTunnelConfig())  # type: ignore[call-arg]
+        stack.push_async_callback(aitunnel_recognizer.close)
+
+        speechkit_recognizer = SpeechKitAsyncSpeechRecognizer(SpeechKitConfig())  # type: ignore[call-arg]
+        stack.push_async_callback(speechkit_recognizer.close)
 
         from src.infra.vad.silero import SileroVoiceActivityDetector, get_silero_vad
 
-        # Fail-fast and warm ONNX session before the first activity.
-        get_silero_vad()
+        vad = SileroVoiceActivityDetector()
+        if type(vad).__name__ == "SileroVoiceActivityDetector":
+            get_silero_vad()
 
         return TranscriptionDeps(
-            processing=processing,
-            vad=SileroVoiceActivityDetector(),
+            sessionmaker=sessionmaker,
+            storage=storage,
+            audio_processor=audio_processor,
+            vad=vad,
             limits=limits,
+            direct_recognizers={"aitunnel": aitunnel_recognizer},
+            async_recognizers={"yandex_cloud": speechkit_recognizer},
             _exit_stack=stack,
         )
 
@@ -120,13 +88,10 @@ async def transcription_deps_scope(*, limits: AudioPreparationLimits) -> AsyncIt
 
 
 __all__ = [
-    "async_recognizers",
-    "audio_processor",
-    "direct_recognizers",
+    "TranscriptionDeps",
+    "build_transcription_deps",
     "get_transcription_deps",
     "inference_scope",
-    "publication_scope",
     "session_factory",
-    "storage",
     "transcription_deps_scope",
 ]

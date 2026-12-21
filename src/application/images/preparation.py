@@ -33,12 +33,14 @@ async def load_prepared_image(
 
     match source:
         case RawImageSource():
+            if max_side is None:
+                return await preparer.prepare(content)
             return await preparer.prepare(content, max_side=max_side)
 
-        case NormalizedImageSource(width=source.width, height=source.height):
-            if max_side is not None and max(source.width, source.height) > max_side:
+        case NormalizedImageSource(width=width, height=height):
+            if max_side is not None and max(width, height) > max_side:
                 return await preparer.prepare(content, max_side=max_side)
 
-            return PreparedImage(content=content, mime_type="image/png", width=source.width, height=source.height)
+            return PreparedImage(content=content, mime_type="image/png", width=width, height=height)
 
     raise ValueError("Unsupported image source")

@@ -1,4 +1,4 @@
-"""Регистрация подготовки входных данных для ``ProcessingJob``."""
+"""Регистрация и планирование входных данных для OCR."""
 
 from src.application.inference import ModelRef
 from src.domain.assets import Asset
@@ -24,6 +24,13 @@ def _resolve_ocr_model(mode: OcrMode, config: OcrConfig) -> ModelRef:
     raise UnsupportedOcrConfigurationError(f"Unsupported mode: {mode}")
 
 
+def plan_ocr(spec: OcrSpec, *, config: OcrConfig) -> OcrExecution:
+    """Формирует зафиксированный план OCR без привязки к MIME исходного ``Asset``."""
+
+    model = _resolve_ocr_model(spec.mode, config)
+    return OcrExecution(model=model)
+
+
 def prepare_ocr(asset: Asset, spec: OcrSpec, *, config: OcrConfig) -> JsonObject:
     meta = asset.meta
 
@@ -33,9 +40,7 @@ def prepare_ocr(asset: Asset, spec: OcrSpec, *, config: OcrConfig) -> JsonObject
     if meta.content_type not in SUPPORTED_CONTENT_TYPES:
         raise UnsupportedOcrInputError(f"Unsupported OCR input: {meta.content_type}")
 
-    model = _resolve_ocr_model(spec.mode, config)
-
-    return OcrExecution(model=model).model_dump(mode="json")
+    return plan_ocr(spec, config=config).model_dump(mode="json")
 
 
-__all__ = ["OCR_OPERATION", "prepare_ocr"]
+__all__ = ["OCR_OPERATION", "plan_ocr", "prepare_ocr"]

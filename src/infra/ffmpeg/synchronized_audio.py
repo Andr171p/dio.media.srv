@@ -49,26 +49,41 @@ def build_synchronized_audio_cmd(config: MediaToolsConfig, source: Path, audio_s
         "-hide_banner",
         "-nostdin",
         "-y",
-        "-loglevel", "error",
+        "-loglevel",
+        "error",
         "-xerror",  # позволяет не продолжать обработку после обнаруженных FFmpeg ошибок декодирования.
         "-copyts",  # сохраняет исходные timestamps для дальнейшей нормализации.
-        "-protocol_whitelist", "file",
-        "-format_whitelist", _FORMATS,
-        "-max_streams", str(limits.max_streams),
-        "-max_alloc", str(limits.max_allocation_bytes),
-        "-threads", threads,
-        "-i", str(source.resolve()),
-        "-map", f"0:{audio_slice.stream_index}",  # использует глобальный индекс, который мы получили из VideoProber.
+        "-protocol_whitelist",
+        "file",
+        "-format_whitelist",
+        _FORMATS,
+        "-max_streams",
+        str(limits.max_streams),
+        "-max_alloc",
+        str(limits.max_allocation_bytes),
+        "-threads",
+        threads,
+        "-i",
+        str(source.resolve()),
+        "-map",
+        f"0:{audio_slice.stream_index}",  # использует глобальный индекс, который мы получили из VideoProber.
         "-vn",
         "-sn",
         "-dn",
-        "-filter_threads", threads,
-        "-af", audio_filter,
-        "-ac", str(SYNCHRONIZED_CHANNELS),
-        "-ar", str(rate),
-        "-c:a", "pcm_s16le",
-        "-threads", threads,
-        "-f", "wav",  # явно задаёт контейнер.
+        "-filter_threads",
+        threads,
+        "-af",
+        audio_filter,
+        "-ac",
+        str(SYNCHRONIZED_CHANNELS),
+        "-ar",
+        str(rate),
+        "-c:a",
+        "pcm_s16le",
+        "-threads",
+        threads,
+        "-f",
+        "wav",  # явно задаёт контейнер.
     ]
 
 
@@ -92,7 +107,9 @@ def inspect_synchronized_wav(target: Path, audio_slice: AudioSlice, *, max_outpu
                 or sample_count != audio_slice.sample_count
                 or size < sample_count * channels * 2
             ):
-                raise FFmpegError("Unexpected synchronized WAV layout",)
+                raise FFmpegError(
+                    "Unexpected synchronized WAV layout",
+                )
 
     except (wave.Error, EOFError) as exc:
         raise FFmpegError("Invalid synchronized WAV") from exc

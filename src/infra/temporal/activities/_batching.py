@@ -41,7 +41,7 @@ async def run_capability_batch[T](
                     )
                 )
 
-    return tuple(task)
+    return tuple(outcomes)
 
 
 __all__ = ["run_capability_batch"]

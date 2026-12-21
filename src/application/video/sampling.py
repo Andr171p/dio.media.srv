@@ -19,7 +19,13 @@ class FrameSelector:
     def selected_count(self) -> int:
         return self._selected_count
 
-    def consider(self, timestamp_ms: int, signature: FrameSignature) -> FrameSelection:
+    def consider(
+        self,
+        timestamp_ms: int,
+        signature: FrameSignature,
+        *,
+        force_coverage: bool = False,
+    ) -> FrameSelection:
         if timestamp_ms < 0:
             raise ValueError("Invalid frame timestamp")
 
@@ -32,7 +38,8 @@ class FrameSelector:
 
         self._last_seen_ms = timestamp_ms
 
-        reason = self._resolve_reason(timestamp_ms, signature)
+        if (reason := self._resolve_reason(timestamp_ms, signature)) is None and force_coverage:
+            reason = FrameSelectionReason.COVERAGE
 
         if reason is None:
             return FrameSelection()

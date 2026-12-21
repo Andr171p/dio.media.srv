@@ -42,7 +42,11 @@ class FakeAssetRepository:
         stored = self._assets.get(asset_id)
         return _snapshot(stored) if stored is not None else None
 
-    async def read_for_update(self, asset_id: UUID) -> Asset | None:
+    async def read_for_update(self, asset_id: UUID, *, skip_locked: bool = False) -> Asset | None:
+        del skip_locked
+        return await self.read(asset_id)
+
+    async def read_for_share(self, asset_id: UUID) -> Asset | None:
         return await self.read(asset_id)
 
     async def get_by_ids(self, asset_ids: tuple[UUID, ...] | list[UUID]) -> tuple[Asset, ...]:
@@ -112,7 +116,11 @@ class FakeProcessingJobRepository:
         stored = self._jobs.get(job_id)
         return _snapshot(stored) if stored is not None else None
 
-    async def read_for_update(self, job_id: UUID) -> ProcessingJob | None:
+    async def read_for_update(self, job_id: UUID, *, skip_locked: bool = False) -> ProcessingJob | None:
+        del skip_locked
+        return await self.read(job_id)
+
+    async def read_for_share(self, job_id: UUID) -> ProcessingJob | None:
         return await self.read(job_id)
 
     async def find_reusable(self, *, asset_id: UUID, fingerprint: str) -> ProcessingJob | None:

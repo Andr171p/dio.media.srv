@@ -34,7 +34,7 @@ def test_vision_result_accepts_empty_fact_and_limitation_lists() -> None:
 
 
 @pytest.mark.parametrize(
-    ("field", "raw"),
+    ("field", "value"),
     [
         ("kind", "unknown"),
         ("description", " \n"),

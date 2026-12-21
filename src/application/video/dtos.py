@@ -6,7 +6,7 @@ from .types import FrameSelectionReason
 
 
 class SamplingPolicy(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid",)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     candidate_interval_ms: int = Field(
         ge=100,

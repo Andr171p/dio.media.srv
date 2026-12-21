@@ -12,13 +12,13 @@ from ddf.application.utils import get_or_raise_not_found
 
 from src.application.assets import AssetRepository
 from src.application.assets.commands import create_generated_asset
-from src.application.assets.exceptions import GeneratedAssetConflictError
+from src.application.assets.exceptions import GeneratedAssetConflictError, GeneratedAssetUnavailableError
 from src.application.processing.commands import complete_processing_job
 from src.application.processing.dtos import ProcessingResult
 from src.application.processing.exceptions import ProcessingNotRunningError
 from src.application.processing.repositories import ProcessingJobRepository
-from src.domain.assets import AssetRef, BlobRef, FileMeta, generated_asset_id
-from src.domain.processing import ProcessingJob, ProcessingStatus
+from src.domain.assets import Asset, AssetOrigin, AssetRef, BlobRef, FileMeta, generated_asset_id
+from src.domain.processing import JsonObject, ProcessingJob, ProcessingStatus
 
 MAX_ARTIFACT_BYTES = 64 * 1024 * 1024
 
@@ -87,7 +87,7 @@ async def stage_job_artifact(
 async def publish_job_result(
     job_id: UUID,
     *,
-    result: ProcessingResult,
+    result: ProcessingResult | JsonObject,
     artifacts: Sequence[AssetRef],
     scope: PublicationScope,
 ) -> None:
@@ -109,4 +109,50 @@ async def publish_job_result(
         )
 
 
-__all__ = ["PublicationScope", "PublicationTransaction", "publish_job_result", "stage_job_artifact"]
+async def read_staged_artifact_bytes(
+    job_id: UUID,
+    asset_id: UUID,
+    *,
+    artifact_type: str,
+    storage: ObjectStorage,
+    scope: PublicationScope,
+    max_bytes: int = MAX_ARTIFACT_BYTES,
+) -> bytes | None:
+    """Читает байты готового (READY) артефакта или возвращает ``None``, если job уже идемпотентно завершён."""
+
+    if asset_id != generated_asset_id(job_id, artifact_type):
+        raise GeneratedAssetConflictError(asset_id)
+
+    artifact = AssetRef(id=asset_id, type=artifact_type)
+
+    async with scope() as tx:
+        job = await get_or_raise_not_found(tx.job_repository.read, job_id, ProcessingJob)
+
+        if job.status == ProcessingStatus.SUCCEEDED:
+            if artifact not in job.artifacts:
+                raise GeneratedAssetConflictError(asset_id)
+            return None
+
+        if job.status != ProcessingStatus.RUNNING:
+            raise ProcessingNotRunningError(job.id)
+
+        asset = await get_or_raise_not_found(tx.asset_repository.read, asset_id, Asset)
+
+        if asset.origin != AssetOrigin.GENERATED or asset.generated_by_job_id != job.id or asset.scope != job.scope:
+            raise GeneratedAssetConflictError(asset_id)
+
+        if not asset.is_ready or asset.blob is None:
+            raise GeneratedAssetUnavailableError(asset_id)
+
+        blob = asset.blob
+
+    return await read_bytes(storage, blob.key, version_id=blob.version_id, max_bytes=max_bytes)
+
+
+__all__ = [
+    "PublicationScope",
+    "PublicationTransaction",
+    "publish_job_result",
+    "read_staged_artifact_bytes",
+    "stage_job_artifact",
+]

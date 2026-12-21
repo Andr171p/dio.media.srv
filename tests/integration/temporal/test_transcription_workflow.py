@@ -1,11 +1,4 @@
-"""TranscriptionWorkflow orchestration with fake activities on real task queues.
-
-Guarantees checked here:
-- CANCELLING jobs finalize without ASR
-- terminal start status does not prepare/recognize/publish
-- successful direct path: prepare → recognize → merge → stage → ensure ready → publish
-- workers must serve processing, transcription, core and security queues
-"""
+"""TranscriptionWorkflow orchestration with fake activities on real task queues."""
 
 from __future__ import annotations
 
@@ -14,19 +7,43 @@ from uuid import UUID, uuid4
 
 import pytest
 from temporalio import activity
+from temporalio.contrib.pydantic import pydantic_data_converter
+from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 
 from src.application.audio.dtos import AudioChunk
+from src.application.inference import InferenceResultRef, ModelRef
 from src.application.ingestion.dtos import ScanTarget
-from src.application.transcription.dtos import PreparedRecognition, RecognitionResultRef, RecognitionTarget
+from src.application.transcription.dtos import (
+    PreparedRecognition,
+    RecognitionTarget,
+    RecognitionTask,
+    TranscriptionSpec,
+)
+from src.application.transcription.routing import TranscriptionRoute
 from src.application.transcription.types import RecognitionMode
 from src.domain.assets.security import SecurityReport, SecurityVerdict
 from src.domain.assets.vo import BlobRef
 from src.domain.processing import ProcessingStatus
-from src.infra.temporal.contracts import ApplySecurityReportInput, ScanOutcome
+from src.infra.temporal.contracts import (
+    ApplySecurityReportInput,
+    AssembleTranscriptInput,
+    CompleteProcessingInput,
+    PrepareAudioChunksInput,
+    ScanOutcome,
+    StageArtifactInput,
+    TaskOutcome,
+    TranscriptionPlan,
+)
 from src.infra.temporal.dispatch import WORKFLOW_ROUTES
 from src.infra.temporal.names import ActivityName
-from src.infra.temporal.queues import CORE_QUEUE, PROCESSING_TASK_QUEUE, SECURITY_QUEUE, TRANSCRIPTION_TASK_QUEUE
+from src.infra.temporal.queues import (
+    CORE_QUEUE,
+    PROCESSING_TASK_QUEUE,
+    SECURITY_QUEUE,
+    STORAGE_QUEUE,
+    TRANSCRIPTION_TASK_QUEUE,
+)
 from src.infra.temporal.workflows.transcription import TranscriptionWorkflow
 
 pytestmark = pytest.mark.integration
@@ -50,7 +67,7 @@ class TranscriptionFakes:
 
         self.start_calls: list[UUID] = []
         self.prepare_calls: list[UUID] = []
-        self.recognize_calls: list[tuple[UUID, RecognitionTarget]] = []
+        self.recognize_calls: list[tuple[UUID, str]] = []
         self.merge_calls: list[UUID] = []
         self.stage_calls: list[UUID] = []
         self.resolve_calls: list[UUID] = []
@@ -81,7 +98,7 @@ class TranscriptionFakes:
             targets=tuple(prepared_targets),
         )
 
-    def activities(self) -> tuple[list, list, list, list]:
+    def activities(self) -> tuple[list, list, list, list, list]:
         fakes = self
 
         @activity.defn(name=ActivityName.START_PROCESSING)
@@ -103,33 +120,50 @@ class TranscriptionFakes:
             fakes.fail_calls.append((job_id, failure_code))
             return ProcessingStatus.FAILED
 
-        @activity.defn(name=ActivityName.PREPARE_RECOGNITION_TARGETS)
-        async def prepare(job_id: UUID) -> PreparedRecognition:
-            fakes.prepare_calls.append(job_id)
-            return fakes._prepared()
-
-        @activity.defn(name=ActivityName.RECOGNIZE_AUDIO)
-        async def recognize(job_id: UUID, target: RecognitionTarget) -> RecognitionResultRef:
-            fakes.recognize_calls.append((job_id, target))
-            return RecognitionResultRef(
-                chunk_index=target.chunk.index,
-                call_id=uuid4(),
-                object_key=f"result-{target.chunk.index}.json",
+        @activity.defn(name=ActivityName.BUILD_TRANSCRIPTION_PLAN)
+        async def build_plan(job_id: UUID) -> TranscriptionPlan:
+            return TranscriptionPlan(
+                job_id=job_id,
+                source_key=f"assets/{job_id}/audio.wav",
+                source_version_id=None,
+                spec=TranscriptionSpec(),
+                route=TranscriptionRoute(model=ModelRef(provider="aitunnel", id="whisper-1"), mode=fakes.mode),
+                output_key=f"processing/{job_id}/result/transcript.json",
             )
 
-        @activity.defn(name=ActivityName.MERGE_TRANSCRIPTS)
-        async def merge(
-            job_id: UUID,
-            prepared: PreparedRecognition,
-            results: list[RecognitionResultRef],
-        ) -> str:
-            del prepared, results
-            fakes.merge_calls.append(job_id)
-            return "merged-key"
+        @activity.defn(name=ActivityName.PREPARE_AUDIO_CHUNKS)
+        async def prepare(request: PrepareAudioChunksInput) -> PreparedRecognition:
+            fakes.prepare_calls.append(request.job_id)
+            return fakes._prepared()
 
-        @activity.defn(name=ActivityName.STAGE_TRANSCRIPT)
-        async def stage(job_id: UUID) -> UUID:
-            fakes.stage_calls.append(job_id)
+        @activity.defn(name=ActivityName.EXECUTE_SPEECH_BATCH)
+        async def recognize_batch(tasks: tuple[RecognitionTask, ...]) -> tuple[TaskOutcome, ...]:
+            outcomes: list[TaskOutcome] = []
+            for task in tasks:
+                fakes.recognize_calls.append((task.target.job_id, task.target.step))
+                outcomes.append(
+                    TaskOutcome(
+                        step=task.target.step,
+                        ref=InferenceResultRef(
+                            call_id=uuid4(),
+                            object_key=f"result-{task.chunk_target.chunk.index}.json",
+                        ),
+                    )
+                )
+            return tuple(outcomes)
+
+        @activity.defn(name=ActivityName.ASSEMBLE_TRANSCRIPT)
+        async def assemble(request: AssembleTranscriptInput) -> str:
+            fakes.merge_calls.append(request.job_id)
+            return request.output_key
+
+        @activity.defn(name=ActivityName.FINALIZE_TRANSCRIPTION)
+        async def finalize(job_id: UUID) -> dict[str, object]:
+            return {"duration_ms": fakes.targets * 1000, "segments_count": fakes.targets}
+
+        @activity.defn(name=ActivityName.STAGE_ARTIFACT)
+        async def stage(request: StageArtifactInput) -> UUID:
+            fakes.stage_calls.append(request.job_id)
             return fakes.asset_id
 
         @activity.defn(name=ActivityName.RESOLVE_SCAN_TARGET)
@@ -165,36 +199,48 @@ class TranscriptionFakes:
         async def apply_report(request: ApplySecurityReportInput) -> None:
             fakes.apply_calls.append(request)
 
-        @activity.defn(name=ActivityName.PUBLISH_TRANSCRIPT)
-        async def publish(job_id: UUID, asset_id: UUID) -> None:
-            fakes.publish_calls.append((job_id, asset_id))
+        @activity.defn(name=ActivityName.COMPLETE_PROCESSING)
+        async def complete(request: CompleteProcessingInput) -> None:
+            for item in request.artifacts:
+                fakes.publish_calls.append((request.job_id, item.asset_id))
 
         @activity.defn(name=ActivityName.PURGE_PROCESSING_WORKSPACE)
         async def purge(job_id: UUID) -> None:
             fakes.purge_calls.append(job_id)
 
-        processing = [start_processing, confirm_cancellation, request_cancellation, fail_processing]
-        transcription = [prepare, recognize, merge, stage, publish, purge]
+        processing = [
+            start_processing,
+            confirm_cancellation,
+            request_cancellation,
+            fail_processing,
+            build_plan,
+            finalize,
+            stage,
+            complete,
+        ]
+        transcription = [prepare, recognize_batch, assemble]
         core = [resolve_scan_target, apply_report]
         security = [scan_asset]
-        return processing, transcription, core, security
+        storage = [purge]
+        return processing, transcription, core, security, storage
 
 
-async def _execute(env, fakes: TranscriptionFakes) -> None:
-    processing, transcription, core, security = fakes.activities()
+async def _execute(fakes: TranscriptionFakes) -> None:
+    processing, transcription, core, security, storage = fakes.activities()
     _, start_queue = WORKFLOW_ROUTES["transcribe"]
 
     async with (
-        Worker(env.client, task_queue=PROCESSING_TASK_QUEUE, activities=processing),
+        await WorkflowEnvironment.start_time_skipping(data_converter=pydantic_data_converter) as env,
+        Worker(
+            env.client,
+            task_queue=PROCESSING_TASK_QUEUE,
+            activities=processing,
+            workflows=[TranscriptionWorkflow],
+        ),
         Worker(env.client, task_queue=TRANSCRIPTION_TASK_QUEUE, activities=transcription),
         Worker(env.client, task_queue=CORE_QUEUE, activities=core),
         Worker(env.client, task_queue=SECURITY_QUEUE, activities=security),
-        Worker(
-            env.client,
-            task_queue=start_queue,
-            workflows=[TranscriptionWorkflow],
-            activities=[],
-        ),
+        Worker(env.client, task_queue=STORAGE_QUEUE, activities=storage),
     ):
         await env.client.execute_workflow(
             TranscriptionWorkflow.run,
@@ -205,10 +251,10 @@ async def _execute(env, fakes: TranscriptionFakes) -> None:
 
 
 @pytest.mark.asyncio
-async def test_cancelling_job_is_confirmed_without_recognition(temporal_env) -> None:
+async def test_cancelling_job_is_confirmed_without_recognition() -> None:
     fakes = TranscriptionFakes(start_status=ProcessingStatus.CANCELLING)
 
-    await _execute(temporal_env, fakes)
+    await _execute(fakes)
 
     assert fakes.start_calls == [fakes.job_id]
     assert fakes.confirm_calls == [fakes.job_id]
@@ -219,10 +265,10 @@ async def test_cancelling_job_is_confirmed_without_recognition(temporal_env) -> 
 
 
 @pytest.mark.asyncio
-async def test_terminal_job_does_not_start_recognition(temporal_env) -> None:
+async def test_terminal_job_does_not_start_recognition() -> None:
     fakes = TranscriptionFakes(start_status=ProcessingStatus.SUCCEEDED)
 
-    await _execute(temporal_env, fakes)
+    await _execute(fakes)
 
     assert fakes.start_calls == [fakes.job_id]
     assert fakes.prepare_calls == []
@@ -232,10 +278,10 @@ async def test_terminal_job_does_not_start_recognition(temporal_env) -> None:
 
 
 @pytest.mark.asyncio
-async def test_direct_recognition_happy_path_publishes_after_security(temporal_env) -> None:
+async def test_direct_recognition_happy_path_publishes_after_security() -> None:
     fakes = TranscriptionFakes(mode=RecognitionMode.DIRECT, targets=2)
 
-    await _execute(temporal_env, fakes)
+    await _execute(fakes)
 
     assert fakes.prepare_calls == [fakes.job_id]
     assert len(fakes.recognize_calls) == 2
@@ -250,10 +296,10 @@ async def test_direct_recognition_happy_path_publishes_after_security(temporal_e
 
 
 @pytest.mark.asyncio
-async def test_already_ready_asset_skips_scan_and_publishes(temporal_env) -> None:
+async def test_already_ready_asset_skips_scan_and_publishes() -> None:
     fakes = TranscriptionFakes(targets=1, asset_already_ready=True)
 
-    await _execute(temporal_env, fakes)
+    await _execute(fakes)
 
     assert fakes.resolve_calls == [fakes.asset_id]
     assert fakes.scan_calls == []

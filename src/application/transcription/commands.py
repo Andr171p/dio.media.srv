@@ -163,6 +163,7 @@ async def assemble_transcript(
     spec: TranscriptionSpec,
     output_key: str,
     storage: ObjectStorage,
+    offset_ms: int = 0,
 ) -> str:
     """Склеивает результаты чанков в целевой S3 key (не зависит от operation='transcribe')."""
 
@@ -179,7 +180,6 @@ async def assemble_transcript(
     transcripts: list[tuple[AudioChunk, Transcript]] = []
 
     for target in targets:
-
         res = by_index[target.chunk.index]
 
         if (stored := await envelope_store.read(res.object_key, call_id=res.call_id)) is None:
@@ -193,7 +193,12 @@ async def assemble_transcript(
 
         transcripts.append((target.chunk, stored.result))
 
-    transcript = merge_chunk_transcripts(transcripts, spec=spec, duration_ms=prepared.duration_ms)
+    transcript = merge_chunk_transcripts(
+        transcripts,
+        spec=spec,
+        duration_ms=prepared.duration_ms,
+        offset_ms=offset_ms,
+    )
     created = await storage.upload_if_absent(
         transcript.model_dump_json().encode("utf-8"),
         output_key,

@@ -15,3 +15,6 @@ def setup_vision_operation() -> None:
         supported_models={AITUNNEL_PROVIDER: SUPPORTED_MODELS},
     )
     operations.register_operation(VISION_OPERATION, VisionSpec)(prepare)
+
+
+__all__ = ["VISION_OPERATION", "setup_vision_operation"]

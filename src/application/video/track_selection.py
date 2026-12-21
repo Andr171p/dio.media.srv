@@ -6,7 +6,7 @@ from .exceptions import UnsupportedVideoError
 from .probe import AudioStream, VideoInfo, VideoStream
 
 
-def _select[S: (VideoStream, AudioStream)](streams: Sequence[S], *, index: int, kind: str) -> S:
+def _select[S: (VideoStream, AudioStream)](streams: Sequence[S], *, index: int | None, kind: str) -> S:
     if index is not None:
         for stream in streams:
             if stream.index == index:

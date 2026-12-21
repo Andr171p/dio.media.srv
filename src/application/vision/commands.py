@@ -97,4 +97,4 @@ async def analyze_image(
     return await execute_vision(task, analyzer=analyzer, preparer=preparer, storage=storage, scope=scope)
 
 
-__all__ = ["analyze_image", "execute_vision"]
+__all__ = ["MAX_VISION_RESULT_BYTES", "analyze_image", "execute_vision"]

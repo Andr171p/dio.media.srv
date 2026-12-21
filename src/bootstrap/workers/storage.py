@@ -1,3 +1,5 @@
+from typing import Any
+
 from temporalio.client import Client
 from temporalio.worker import Worker
 
@@ -26,11 +28,15 @@ async def run_storage_worker(client: Client) -> None:
         await serve_workers(create_storage_worker(client, config=config))
 
 
-def _storage_activities() -> list:
+def _storage_activities() -> list[Any]:
     from src.infra.temporal.activities import deletion as deletion_activities
     from src.infra.temporal.activities import ingestion as ingestion_activities
 
-    return [ingestion_activities.finalize, deletion_activities.delete_objects]
+    return [
+        ingestion_activities.finalize,
+        deletion_activities.delete_objects,
+        deletion_activities.purge_processing_workspace_activity,
+    ]
 
 
 __all__ = ["create_storage_worker", "run_storage_worker"]

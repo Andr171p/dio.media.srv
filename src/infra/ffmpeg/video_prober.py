@@ -68,7 +68,7 @@ class _ProbePayload(BaseModel):
 
 
 def _to_us(raw: str | None) -> int | None:
-    if raw in {None, "N/A"}:
+    if raw is None or raw == "N/A":
         return None
 
     try:
@@ -87,7 +87,7 @@ def _duration_us(raw: str | None) -> int | None:
 
 
 def _fps(raw: str | None) -> Fraction | None:
-    if raw in {None, "N/A", "0/0"}:
+    if raw is None or raw in {"N/A", "0/0"}:
         return None
 
     try:
@@ -151,7 +151,7 @@ def _map_info(payload: _ProbePayload, *, limits: FFprobeLimits) -> VideoInfo:  #
     if not videos:
         raise UnsupportedVideoError("No usable video stream")
 
-    streams = [*videos, *audios]
+    streams: list[VideoStream | AudioStream] = [*videos, *audios]
     format_start = _to_us(payload.format.start_time)
     starts = [val for val in [format_start, *(s.start_us for s in streams)] if val is not None]
 

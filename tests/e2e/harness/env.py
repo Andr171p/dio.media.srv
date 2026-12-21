@@ -115,7 +115,7 @@ def apply_e2e_env(*, providers: ProviderMode | None = None) -> None:
 
     # Accept processing jobs in API.
     os.environ["PROCESSING_ENABLED"] = "true"
-    os.environ["PROCESSING_ENABLED_OPERATIONS"] = '["transcribe","ocr","vision"]'
+    os.environ["PROCESSING_ENABLED_OPERATIONS"] = '["transcribe","ocr","vision","video_analysis"]'
     os.environ.setdefault("PROCESSING_MAX_SOURCE_SIZE_BYTES", str(16 * 1024 * 1024))
 
     # Silero VAD ONNX (committed under tests/resources; override via env if needed).

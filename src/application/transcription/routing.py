@@ -1,6 +1,6 @@
 from pydantic import BaseModel, ConfigDict, Field
 
-from src.application.audio.config import AudioChunkingConfig, audio_chunking_config
+from src.application.audio.config import AudioChunkingConfig
 from src.application.inference.dtos import ModelRef
 
 from .config import TranscriptionConfig
@@ -33,7 +33,7 @@ def resolve_transcription_route(spec: TranscriptionSpec, config: TranscriptionCo
             return TranscriptionRoute(
                 model=config.accurate_model,
                 mode=RecognitionMode.ASYNC,
-                chunking=audio_chunking_config,
+                chunking=config.chunking,
             )
 
     raise UnsupportedTranscriptionConfigurationError(f"Unsupported profile: {spec.profile}")

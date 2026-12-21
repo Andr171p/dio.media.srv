@@ -132,12 +132,12 @@ class FFmpegAudioProcessor:
         audio_slice: AudioSlice,
         max_output_bytes: int,
     ) -> AudioInfo:
-        source, target = anyio.Path(source), anyio.Path(target)
+        async_source, async_target = anyio.Path(source), anyio.Path(target)
 
-        if not await source.is_file():
+        if not await async_source.is_file():
             raise FileNotFoundError(f"Audio source not found: {source}")
 
-        if await source.resolve() == await target.resolve():
+        if await async_source.resolve() == await async_target.resolve():
             raise ValueError("Source and destination must differ")
 
         validate_audio_budget(audio_slice, max_output_bytes=max_output_bytes)

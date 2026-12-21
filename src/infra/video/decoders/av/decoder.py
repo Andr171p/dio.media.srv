@@ -35,6 +35,7 @@ from struct import unpack
 import av
 import numpy as np
 import pyvips
+from av import AVRational
 from av.container import InputContainer
 from av.sidedata.sidedata import Type as SideDataType
 from av.stream import Disposition
@@ -65,6 +66,12 @@ _ALLOWED_FORMATS = "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,mpegts"
 _HDR_TRANSFER_CHARACTERISTICS = frozenset({16, 18})
 
 _DISPLAY_MATRIX_BYTES = 36
+
+
+def _to_fraction(value: AVRational | Fraction | None) -> Fraction | None:
+    if value is None or value.denominator == 0:
+        return None
+    return Fraction(value.numerator, value.denominator)
 
 
 def _check_cancelled(cancelled: Callable[[], bool] | None) -> None:
@@ -311,7 +318,7 @@ def _seek(container: InputContainer, stream: VideoStream, *, origin_us: int, sta
     не нужно последовательно декодировать предыдущие 59 минут.
     """
 
-    time_base = stream.time_base
+    time_base = _to_fraction(stream.time_base)
 
     if time_base is None or time_base <= 0:
         raise InvalidVideoTimestampError("Invalid video stream time base")
@@ -445,7 +452,8 @@ class PyAvVideoDecoder:
         thumbnail_reformatter = VideoReformatter()
         image_reformatter = VideoReformatter()
 
-        sample_aspect_ratio = stream.sample_aspect_ratio or Fraction(1)
+        sar = _to_fraction(stream.sample_aspect_ratio)
+        sample_aspect_ratio = sar if sar else Fraction(1)
 
         next_sample_ms = start_ms
         previous_timestamp_ms: int | None = None
@@ -464,7 +472,7 @@ class PyAvVideoDecoder:
 
             _validate_dimensions(frame.width, frame.height, config)
 
-            timestamp_ms = normalize_timestamp_ms(frame.pts, frame.time_base, origin_us=origin_us)
+            timestamp_ms = normalize_timestamp_ms(frame.pts, _to_fraction(frame.time_base), origin_us=origin_us)
 
             if previous_timestamp_ms is not None and timestamp_ms < previous_timestamp_ms:
                 raise InvalidVideoTimestampError("Non-monotonic video timestamps")
@@ -497,13 +505,13 @@ class PyAvVideoDecoder:
             _check_cancelled(cancelled)
 
             with _frame_candidate(
-                    frame,
-                    timestamp_ms=timestamp_ms,
-                    signature=signature,
-                    geometry=geometry,
-                    reformatter=image_reformatter,
-                    config=config,
-                    cancelled=cancelled,
+                frame,
+                timestamp_ms=timestamp_ms,
+                signature=signature,
+                geometry=geometry,
+                reformatter=image_reformatter,
+                config=config,
+                cancelled=cancelled,
             ) as candidate:
                 yield candidate
 
