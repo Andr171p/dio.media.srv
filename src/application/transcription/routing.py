@@ -29,7 +29,13 @@ def resolve_transcription_route(spec: TranscriptionSpec, config: TranscriptionCo
             if spec.diarization:
                 raise UnsupportedTranscriptionConfigurationError("Fast profile does not support diarization")
 
-            return TranscriptionRoute(model=config.fast_model, mode=RecognitionMode.DIRECT)
+            # DIRECT-провайдеры ограничивают размер файла (whisper: 25 MB ≈ 13 мин WAV 16 кГц моно).
+            # Без overlap склейка не требует word timestamps, которые есть не у всех fast-моделей.
+            return TranscriptionRoute(
+                model=config.fast_model,
+                mode=RecognitionMode.DIRECT,
+                chunking=config.chunking.model_copy(update={"overlap_ms": 0}),
+            )
 
         case TranscriptionProfile.ACCURATE:
             return TranscriptionRoute(

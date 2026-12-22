@@ -125,6 +125,29 @@ def test_merge_multiple_chunks_namespaces_speakers() -> None:
 
 
 @pytest.mark.unit
+def test_merge_adjacent_chunks_without_overlap_or_words_shifts_segments() -> None:
+    duration_ms = 10_000
+    chunk0 = _chunk(index=0, accepted_start=0, accepted_end=6000, duration_ms=duration_ms)
+    chunk1 = _chunk(index=1, accepted_start=6000, accepted_end=duration_ms, duration_ms=duration_ms)
+    first = TranscriptSegment(id="0", speaker=None, text="первый", started_ms=500, ended_ms=5500)
+    second = TranscriptSegment(id="0", speaker=None, text="второй", started_ms=200, ended_ms=3000)
+
+    merged = merge_chunk_transcripts(
+        [
+            (chunk0, _transcript(duration_ms=chunk0.duration_ms, segments=(first,))),
+            (chunk1, _transcript(duration_ms=chunk1.duration_ms, segments=(second,))),
+        ],
+        spec=TranscriptionSpec(),
+        duration_ms=duration_ms,
+    )
+
+    assert [(s.id, s.text, s.started_ms, s.ended_ms) for s in merged.segments] == [
+        ("0:0", "первый", 500, 5500),
+        ("1:0", "второй", 6200, 9000),
+    ]
+
+
+@pytest.mark.unit
 def test_merge_trims_words_by_midpoint_on_overlap() -> None:
     duration_ms = 2000
     chunk0 = AudioChunk(

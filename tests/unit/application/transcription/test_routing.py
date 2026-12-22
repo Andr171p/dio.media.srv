@@ -24,12 +24,20 @@ def _config() -> TranscriptionConfig:
 
 
 @pytest.mark.unit
-def test_fast_profile_resolves_direct_model_without_chunking() -> None:
+def test_fast_profile_resolves_direct_model_with_chunking_without_overlap() -> None:
     route = resolve_transcription_route(TranscriptionSpec(profile=TranscriptionProfile.FAST), _config())
 
     assert route.model.id == "fast"
     assert route.mode is RecognitionMode.DIRECT
-    assert route.chunking is None
+    assert route.chunking == audio_chunking_config.model_copy(update={"overlap_ms": 0})
+
+
+@pytest.mark.unit
+def test_build_recognition_spec_does_not_force_word_timestamps_for_fast_chunking() -> None:
+    spec = TranscriptionSpec(profile=TranscriptionProfile.FAST, word_timestamps=False)
+    route = resolve_transcription_route(spec, _config())
+
+    assert build_recognition_spec(spec, route).word_timestamps is False
 
 
 @pytest.mark.unit
