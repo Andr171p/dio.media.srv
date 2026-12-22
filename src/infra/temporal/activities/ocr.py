@@ -6,7 +6,7 @@ from temporalio.exceptions import ApplicationError
 from src.application.inference import InferenceResultRef
 from src.application.ocr.commands import execute_ocr
 from src.application.ocr.dtos import OcrTask
-from src.infra.temporal.contracts import TaskOutcome
+from src.infra.temporal.contracts import OcrBatch, TaskOutcome
 from src.infra.temporal.dependencies.ocr import get_ocr_deps, inference_scope
 from src.infra.temporal.names import ActivityName
 
@@ -14,7 +14,7 @@ from ._batching import run_capability_batch
 
 
 @activity.defn(name=ActivityName.EXECUTE_OCR_BATCH)
-async def execute_ocr_batch(tasks: tuple[OcrTask, ...]) -> tuple[TaskOutcome, ...]:
+async def execute_ocr_batch(batch: OcrBatch) -> tuple[TaskOutcome, ...]:
     deps = get_ocr_deps()
 
     async def _run_one(task: OcrTask) -> InferenceResultRef:
@@ -35,4 +35,4 @@ async def execute_ocr_batch(tasks: tuple[OcrTask, ...]) -> tuple[TaskOutcome, ..
             scope=inference_scope,
         )
 
-    return await run_capability_batch(tasks, get_step=lambda t: t.target.step, execute_one=_run_one)
+    return await run_capability_batch(batch.tasks(), get_step=lambda t: t.target.step, execute_one=_run_one)

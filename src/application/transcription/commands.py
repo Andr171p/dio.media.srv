@@ -54,12 +54,11 @@ from .dtos import (
     StoredRecognitionResponse,
     Transcript,
     TranscriptionSpec,
-    build_recognition_task,
 )
 from .exceptions import RecognitionResultUnavailableError
 from .merging import merge_chunk_transcripts, validate_chunks
 from .recognizer import AsyncSpeechRecognizer, SpeechRecognizer
-from .routing import TranscriptionRoute
+from .routing import TranscriptionRoute, build_recognition_task
 
 logger = logging.getLogger(__name__)
 

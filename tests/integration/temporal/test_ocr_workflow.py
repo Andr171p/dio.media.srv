@@ -17,16 +17,18 @@ from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 
 from src.application.images.dtos import RawImageSource
-from src.application.inference import InferenceResultRef, InferenceTarget, ModelRef
+from src.application.inference import ModelRef
 from src.application.ingestion.dtos import ScanTarget
-from src.application.ocr.dtos import OcrTask
+from src.application.ocr.dtos import OcrExecution
 from src.domain.assets.security import SecurityReport, SecurityVerdict
 from src.domain.assets.vo import BlobRef
 from src.domain.processing import ProcessingStatus
 from src.infra.temporal.contracts import (
     ApplySecurityReportInput,
+    BatchImageItem,
     CompleteProcessingInput,
     FinalizeInferenceInput,
+    OcrBatch,
     ScanOutcome,
     StageArtifactInput,
     TaskOutcome,
@@ -101,24 +103,24 @@ class OcrFakes:
             return ProcessingStatus.FAILED
 
         @activity.defn(name=ActivityName.BUILD_OCR_TASK)
-        async def build_task(job_id: UUID) -> OcrTask:
+        async def build_task(job_id: UUID) -> OcrBatch:
             fakes.build_task_calls.append(job_id)
-            source_key = f"assets/{job_id}/input.png"
-            return OcrTask(
-                target=InferenceTarget(
-                    job_id=job_id,
-                    step="recognize",
-                    model=ModelRef(provider=fakes.provider, id="test-model"),
-                    source_key=source_key,
-                ),
-                source=RawImageSource(ref=StoredObjectRef(key=source_key)),
+            return OcrBatch(
+                job_id=job_id,
+                execution=OcrExecution(model=ModelRef(provider=fakes.provider, id="test-model")),
                 languages=("en", "ru"),
+                items=(
+                    BatchImageItem(
+                        step="recognize",
+                        source=RawImageSource(ref=StoredObjectRef(key=f"assets/{job_id}/input.png")),
+                    ),
+                ),
             )
 
         @activity.defn(name=ActivityName.EXECUTE_OCR_BATCH)
-        async def execute_batch(tasks: tuple[OcrTask, ...]) -> tuple[TaskOutcome, ...]:
+        async def execute_batch(batch: OcrBatch) -> tuple[TaskOutcome, ...]:
             outcomes: list[TaskOutcome] = []
-            for task in tasks:
+            for task in batch.tasks():
                 fakes.recognize_calls.append((task.target.job_id, task.target.attempt))
                 if fakes.fail_recognize:
                     outcomes.append(
@@ -134,15 +136,7 @@ class OcrFakes:
                         )
                     )
                 else:
-                    outcomes.append(
-                        TaskOutcome(
-                            step=task.target.step,
-                            ref=InferenceResultRef(
-                                call_id=fakes.call_id,
-                                object_key=f"processing/{task.target.job_id}/inference/{fakes.call_id}/response.json",
-                            ),
-                        )
-                    )
+                    outcomes.append(TaskOutcome(step=task.target.step, call_id=fakes.call_id))
             return tuple(outcomes)
 
         @activity.defn(name=ActivityName.FINALIZE_OCR)

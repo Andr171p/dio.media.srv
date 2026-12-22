@@ -41,7 +41,7 @@ def _configure_providers(providers: ProviderMode) -> None:
         for mode in ("FAST", "ACCURACY"):
             os.environ[f"OCR_{mode}_MODEL__PROVIDER"] = "yandex_cloud"
             os.environ[f"OCR_{mode}_MODEL__ID"] = "page"
-        for mode, side, tokens in (("FAST", 1280, 384), ("BALANCED", 1920, 768), ("ACCURACY", 2560, 1536)):
+        for mode, side, tokens in (("FAST", 1280, 768), ("BALANCED", 1920, 768), ("ACCURACY", 2560, 1536)):
             os.environ[f"VISION_{mode}__MODEL__PROVIDER"] = "aitunnel"
             os.environ[f"VISION_{mode}__MODEL__ID"] = "gemini-3.5-flash-lite"
             os.environ[f"VISION_{mode}__MAX_IMAGE_SIDE"] = str(side)

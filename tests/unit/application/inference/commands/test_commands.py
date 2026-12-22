@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from decimal import Decimal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
-from src.application.inference.calls import InferenceCall, InferenceStatus
+from src.application.inference.calls import ABANDONED_FAILURE_CODE, InferenceCall, InferenceStatus
 from src.application.inference.commands import (
+    abandon_unfinished_inference_calls,
     complete_inference_call,
     fail_inference_call,
     reserve_inference_call,
@@ -197,3 +198,66 @@ async def test_fail_inference_call_persists_failure(usage_publisher) -> None:
     assert failed.status is InferenceStatus.FAILED
     assert failed.failure_code == "provider_timeout"
     assert uow.commits == 1
+
+
+def _call(step: str, status: InferenceStatus, *, job_id: UUID = JOB_ID) -> InferenceCall:
+    return InferenceCall(
+        id=uuid4(),
+        job_id=job_id,
+        step=step,
+        provider=MODEL.provider,
+        model=MODEL.id,
+        status=status,
+        created_at=NOW,
+        updated_at=NOW,
+    )
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_abandon_unfinished_inference_calls_closes_only_unfinished_calls_of_job(
+    usage_publisher,
+    published_usage: list[InferenceUsageUpdated],
+) -> None:
+    repository = FakeInferenceCallRepository()
+    running = _call("frame:0", InferenceStatus.RUNNING)
+    unknown = _call("frame:1", InferenceStatus.UNKNOWN)
+    succeeded = _call("frame:2", InferenceStatus.SUCCEEDED)
+    foreign = _call("frame:0", InferenceStatus.RUNNING, job_id=uuid4())
+    for call in (running, unknown, succeeded, foreign):
+        repository.seed(call)
+    uow = FakeUnitOfWork()
+
+    abandoned = await abandon_unfinished_inference_calls(
+        JOB_ID,
+        repository=repository,
+        publish_usage=usage_publisher,
+        uow=uow,
+    )
+
+    assert {call.id for call in abandoned} == {running.id, unknown.id}
+    for call in (running, unknown):
+        stored = await repository.get(call.id)
+        assert (stored.status, stored.failure_code) == (InferenceStatus.FAILED, ABANDONED_FAILURE_CODE)
+    assert await repository.get(succeeded.id) == succeeded
+    assert await repository.get(foreign.id) == foreign
+    assert {event.call_id for event in published_usage} == {running.id, unknown.id}
+    assert uow.commits == 1
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_abandon_unfinished_inference_calls_is_idempotent(usage_publisher) -> None:
+    repository = FakeInferenceCallRepository()
+    repository.seed(_call("frame:0", InferenceStatus.RUNNING))
+    uow = FakeUnitOfWork()
+    await abandon_unfinished_inference_calls(JOB_ID, repository=repository, publish_usage=usage_publisher, uow=uow)
+
+    again = await abandon_unfinished_inference_calls(
+        JOB_ID,
+        repository=repository,
+        publish_usage=usage_publisher,
+        uow=uow,
+    )
+
+    assert again == ()

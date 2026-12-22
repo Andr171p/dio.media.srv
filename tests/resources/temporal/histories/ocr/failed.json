@@ -2,14 +2,14 @@
   "events": [
     {
       "eventId": "1",
-      "eventTime": "2026-12-13T08:31:57.223Z",
+      "eventTime": "2026-12-21T18:21:37.003Z",
       "eventType": "EVENT_TYPE_WORKFLOW_EXECUTION_STARTED",
       "workflowExecutionStartedEventAttributes": {
         "workflowType": {
           "name": "media.processing.ocr"
         },
         "taskQueue": {
-          "name": "media.ocr.local"
+          "name": "media.processing"
         },
         "input": {
           "payloads": [
@@ -17,16 +17,16 @@
               "metadata": {
                 "encoding": "anNvbi9wbGFpbg=="
               },
-              "data": "IjI0MjNiMGJjLTMzMDYtNGIxZi1hOTI2LTQ3ZDJmY2U5ZmEzMCI="
+              "data": "IjU3NmQ3NTM0LWIxMjEtNDg2OS04NzliLTJlMmIwYTcwZWI3ZSI="
             }
           ]
         },
         "workflowExecutionTimeout": "315360000s",
         "workflowRunTimeout": "315360000s",
         "workflowTaskTimeout": "10s",
-        "originalExecutionRunId": "5bc87441-0091-4971-b714-c2c1c380b11b",
-        "identity": "24316@Andrey",
-        "firstExecutionRunId": "5bc87441-0091-4971-b714-c2c1c380b11b",
+        "originalExecutionRunId": "6e3abdc6-c3fe-41b5-b9ce-d18e0f14042e",
+        "identity": "10884@Andrey",
+        "firstExecutionRunId": "6e3abdc6-c3fe-41b5-b9ce-d18e0f14042e",
         "attempt": 1,
         "firstWorkflowTaskBackoff": "0s",
         "priority": {}
@@ -34,11 +34,11 @@
     },
     {
       "eventId": "2",
-      "eventTime": "2026-12-13T08:31:57.223Z",
+      "eventTime": "2026-12-21T18:21:37.003Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_SCHEDULED",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "media.ocr.local"
+          "name": "media.processing"
         },
         "startToCloseTimeout": "10s",
         "attempt": 1
@@ -46,28 +46,28 @@
     },
     {
       "eventId": "3",
-      "eventTime": "2026-12-13T08:31:57.224Z",
+      "eventTime": "2026-12-21T18:21:37.004Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_STARTED",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "2",
-        "identity": "24316@Andrey",
-        "historySizeBytes": "295"
+        "identity": "10884@Andrey",
+        "historySizeBytes": "297"
       }
     },
     {
       "eventId": "4",
-      "eventTime": "2026-12-13T08:31:57.259Z",
+      "eventTime": "2026-12-21T18:21:37.025Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_COMPLETED",
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "2",
-        "identity": "24316@Andrey",
-        "binaryChecksum": "22a85af31680ca767ff291cabc525784",
+        "identity": "10884@Andrey",
+        "binaryChecksum": "e89949dc14b42ab3cb81d16a353aa608",
         "sdkMetadata": {
           "coreUsedFlags": [
-            2,
-            1,
             3,
-            4
+            2,
+            4,
+            1
           ],
           "sdkName": "temporal-python",
           "sdkVersion": "1.37.0"
@@ -77,7 +77,7 @@
     },
     {
       "eventId": "5",
-      "eventTime": "2026-12-13T08:31:57.259Z",
+      "eventTime": "2026-12-21T18:21:37.025Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_SCHEDULED",
       "activityTaskScheduledEventAttributes": {
         "activityId": "1",
@@ -95,7 +95,7 @@
               "metadata": {
                 "encoding": "anNvbi9wbGFpbg=="
               },
-              "data": "IjI0MjNiMGJjLTMzMDYtNGIxZi1hOTI2LTQ3ZDJmY2U5ZmEzMCI="
+              "data": "IjU3NmQ3NTM0LWIxMjEtNDg2OS04NzliLTJlMmIwYTcwZWI3ZSI="
             }
           ]
         },
@@ -115,17 +115,17 @@
     },
     {
       "eventId": "6",
-      "eventTime": "2026-12-13T08:31:57.259Z",
+      "eventTime": "2026-12-21T18:21:37.025Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_STARTED",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "5",
-        "identity": "24316@Andrey",
+        "identity": "10884@Andrey",
         "attempt": 1
       }
     },
     {
       "eventId": "7",
-      "eventTime": "2026-12-13T08:31:57.262Z",
+      "eventTime": "2026-12-21T18:21:37.028Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_COMPLETED",
       "activityTaskCompletedEventAttributes": {
         "result": {
@@ -140,16 +140,16 @@
         },
         "scheduledEventId": "5",
         "startedEventId": "6",
-        "identity": "24316@Andrey"
+        "identity": "10884@Andrey"
       }
     },
     {
       "eventId": "8",
-      "eventTime": "2026-12-13T08:31:57.262Z",
+      "eventTime": "2026-12-21T18:21:37.028Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_SCHEDULED",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "media.ocr.local"
+          "name": "media.processing"
         },
         "startToCloseTimeout": "10s",
         "attempt": 1
@@ -157,37 +157,37 @@
     },
     {
       "eventId": "9",
-      "eventTime": "2026-12-13T08:31:57.262Z",
+      "eventTime": "2026-12-21T18:21:37.028Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_STARTED",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "8",
-        "identity": "24316@Andrey",
-        "historySizeBytes": "778"
+        "identity": "10884@Andrey",
+        "historySizeBytes": "781"
       }
     },
     {
       "eventId": "10",
-      "eventTime": "2026-12-13T08:31:57.270Z",
+      "eventTime": "2026-12-21T18:21:37.031Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_COMPLETED",
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "8",
-        "identity": "24316@Andrey",
-        "binaryChecksum": "22a85af31680ca767ff291cabc525784",
+        "identity": "10884@Andrey",
+        "binaryChecksum": "e89949dc14b42ab3cb81d16a353aa608",
         "sdkMetadata": {},
         "meteringMetadata": {}
       }
     },
     {
       "eventId": "11",
-      "eventTime": "2026-12-13T08:31:57.270Z",
+      "eventTime": "2026-12-21T18:21:37.031Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_SCHEDULED",
       "activityTaskScheduledEventAttributes": {
         "activityId": "2",
         "activityType": {
-          "name": "media.ocr.resolve_provider"
+          "name": "media.ocr.build_task"
         },
         "taskQueue": {
-          "name": "media.ocr.local",
+          "name": "media.processing",
           "kind": "TASK_QUEUE_KIND_NORMAL"
         },
         "header": {},
@@ -197,7 +197,7 @@
               "metadata": {
                 "encoding": "anNvbi9wbGFpbg=="
               },
-              "data": "IjI0MjNiMGJjLTMzMDYtNGIxZi1hOTI2LTQ3ZDJmY2U5ZmEzMCI="
+              "data": "IjU3NmQ3NTM0LWIxMjEtNDg2OS04NzliLTJlMmIwYTcwZWI3ZSI="
             }
           ]
         },
@@ -207,27 +207,42 @@
         "heartbeatTimeout": "0s",
         "workflowTaskCompletedEventId": "9",
         "retryPolicy": {
-          "initialInterval": "0.500s",
+          "initialInterval": "2s",
           "backoffCoefficient": 2.0,
-          "maximumInterval": "10s",
-          "maximumAttempts": 8
+          "maximumInterval": "30s",
+          "maximumAttempts": 3,
+          "nonRetryableErrorTypes": [
+            "ValueError",
+            "ValidationError",
+            "ProcessingSourceUnavailableError",
+            "ProcessingNotRunningError",
+            "UnsupportedTranscriptionConfigurationError",
+            "TranscriptionProviderUnavailableError",
+            "InferenceRecoveryRequiredError",
+            "InferenceCallConflictError",
+            "RecognitionFailedError",
+            "GeneratedAssetConflictError",
+            "AudioDurationLimitError",
+            "AudioChunkLimitError",
+            "InvalidAudioDurationError"
+          ]
         },
         "priority": {}
       }
     },
     {
       "eventId": "12",
-      "eventTime": "2026-12-13T08:31:57.270Z",
+      "eventTime": "2026-12-21T18:21:37.032Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_STARTED",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "11",
-        "identity": "24316@Andrey",
+        "identity": "10884@Andrey",
         "attempt": 1
       }
     },
     {
       "eventId": "13",
-      "eventTime": "2026-12-13T08:31:57.274Z",
+      "eventTime": "2026-12-21T18:21:37.033Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_COMPLETED",
       "activityTaskCompletedEventAttributes": {
         "result": {
@@ -236,22 +251,22 @@
               "metadata": {
                 "encoding": "anNvbi9wbGFpbg=="
               },
-              "data": "InJhcGlkb2NyIg=="
+              "data": "eyJqb2JfaWQiOiI1NzZkNzUzNC1iMTIxLTQ4NjktODc5Yi0yZTJiMGE3MGViN2UiLCJleGVjdXRpb24iOnsibW9kZWwiOnsicHJvdmlkZXIiOiJyYXBpZG9jciIsImlkIjoidGVzdC1tb2RlbCJ9fSwibGFuZ3VhZ2VzIjpbImVuIiwicnUiXSwiaXRlbXMiOlt7InN0ZXAiOiJyZWNvZ25pemUiLCJzb3VyY2UiOnsia2luZCI6InJhdyIsInJlZiI6eyJrZXkiOiJhc3NldHMvNTc2ZDc1MzQtYjEyMS00ODY5LTg3OWItMmUyYjBhNzBlYjdlL2lucHV0LnBuZyIsInZlcnNpb25faWQiOm51bGwsInNpemVfYnl0ZXMiOm51bGwsInNoYTI1NiI6bnVsbH0sIm1heF9ieXRlcyI6bnVsbH0sImF0dGVtcHQiOjF9XX0="
             }
           ]
         },
         "scheduledEventId": "11",
         "startedEventId": "12",
-        "identity": "24316@Andrey"
+        "identity": "10884@Andrey"
       }
     },
     {
       "eventId": "14",
-      "eventTime": "2026-12-13T08:31:57.274Z",
+      "eventTime": "2026-12-21T18:21:37.033Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_SCHEDULED",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "media.ocr.local"
+          "name": "media.processing"
         },
         "startToCloseTimeout": "10s",
         "attempt": 1
@@ -259,34 +274,34 @@
     },
     {
       "eventId": "15",
-      "eventTime": "2026-12-13T08:31:57.274Z",
+      "eventTime": "2026-12-21T18:21:37.033Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_STARTED",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "14",
-        "identity": "24316@Andrey",
-        "historySizeBytes": "1243"
+        "identity": "10884@Andrey",
+        "historySizeBytes": "1929"
       }
     },
     {
       "eventId": "16",
-      "eventTime": "2026-12-13T08:31:57.277Z",
+      "eventTime": "2026-12-21T18:21:37.037Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_COMPLETED",
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "14",
-        "identity": "24316@Andrey",
-        "binaryChecksum": "22a85af31680ca767ff291cabc525784",
+        "identity": "10884@Andrey",
+        "binaryChecksum": "e89949dc14b42ab3cb81d16a353aa608",
         "sdkMetadata": {},
         "meteringMetadata": {}
       }
     },
     {
       "eventId": "17",
-      "eventTime": "2026-12-13T08:31:57.277Z",
+      "eventTime": "2026-12-21T18:21:37.037Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_SCHEDULED",
       "activityTaskScheduledEventAttributes": {
         "activityId": "3",
         "activityType": {
-          "name": "media.ocr.recognize_image"
+          "name": "media.ocr.execute_batch"
         },
         "taskQueue": {
           "name": "media.ocr.local",
@@ -299,13 +314,7 @@
               "metadata": {
                 "encoding": "anNvbi9wbGFpbg=="
               },
-              "data": "IjI0MjNiMGJjLTMzMDYtNGIxZi1hOTI2LTQ3ZDJmY2U5ZmEzMCI="
-            },
-            {
-              "metadata": {
-                "encoding": "anNvbi9wbGFpbg=="
-              },
-              "data": "MQ=="
+              "data": "eyJqb2JfaWQiOiI1NzZkNzUzNC1iMTIxLTQ4NjktODc5Yi0yZTJiMGE3MGViN2UiLCJleGVjdXRpb24iOnsibW9kZWwiOnsicHJvdmlkZXIiOiJyYXBpZG9jciIsImlkIjoidGVzdC1tb2RlbCJ9fSwibGFuZ3VhZ2VzIjpbImVuIiwicnUiXSwiaXRlbXMiOlt7InN0ZXAiOiJyZWNvZ25pemUiLCJzb3VyY2UiOnsia2luZCI6InJhdyIsInJlZiI6eyJrZXkiOiJhc3NldHMvNTc2ZDc1MzQtYjEyMS00ODY5LTg3OWItMmUyYjBhNzBlYjdlL2lucHV0LnBuZyIsInZlcnNpb25faWQiOm51bGwsInNpemVfYnl0ZXMiOm51bGwsInNoYTI1NiI6bnVsbH0sIm1heF9ieXRlcyI6bnVsbH0sImF0dGVtcHQiOjF9XX0="
             }
           ]
         },
@@ -325,40 +334,41 @@
     },
     {
       "eventId": "18",
-      "eventTime": "2026-12-13T08:31:57.279Z",
+      "eventTime": "2026-12-21T18:21:37.037Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_STARTED",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "17",
-        "identity": "24316@Andrey",
+        "identity": "10884@Andrey",
         "attempt": 1
       }
     },
     {
       "eventId": "19",
-      "eventTime": "2026-12-13T08:31:57.286Z",
-      "eventType": "EVENT_TYPE_ACTIVITY_TASK_FAILED",
-      "activityTaskFailedEventAttributes": {
-        "failure": {
-          "message": "provider down",
-          "stackTrace": "  File \"C:\\Users\\andre\\MyProjects\\dio.media.srv\\.venv\\Lib\\site-packages\\temporalio\\worker\\_activity.py\", line 407, in _handle_start_activity_task\n    result = await self._execute_activity(\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    ...<6 lines>...\n    )\n    ^\n\n  File \"C:\\Users\\andre\\MyProjects\\dio.media.srv\\.venv\\Lib\\site-packages\\temporalio\\worker\\_activity.py\", line 748, in _execute_activity\n    return await impl.execute_activity(input)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\n  File \"C:\\Users\\andre\\MyProjects\\dio.media.srv\\.venv\\Lib\\site-packages\\temporalio\\worker\\_activity.py\", line 957, in execute_activity\n    return await input.fn(*input.args)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\n  File \"C:\\Users\\andre\\MyProjects\\dio.media.srv\\tests\\integration\\temporal\\test_ocr_workflow.py\", line 96, in recognize\n    raise ApplicationError(\"provider down\", type=\"ProviderUnavailable\", non_retryable=True)\n",
-          "applicationFailureInfo": {
-            "type": "ProviderUnavailable",
-            "nonRetryable": true
-          }
+      "eventTime": "2026-12-21T18:21:37.039Z",
+      "eventType": "EVENT_TYPE_ACTIVITY_TASK_COMPLETED",
+      "activityTaskCompletedEventAttributes": {
+        "result": {
+          "payloads": [
+            {
+              "metadata": {
+                "encoding": "anNvbi9wbGFpbg=="
+              },
+              "data": "W3sic3RlcCI6InJlY29nbml6ZSIsImNhbGxfaWQiOm51bGwsImVycm9yX2tpbmQiOiJwZXJtYW5lbnQiLCJlcnJvcl9jb2RlIjoiUHJvdmlkZXJVbmF2YWlsYWJsZSIsInJldHJ5X2FmdGVyX3NlY29uZHMiOm51bGx9XQ=="
+            }
+          ]
         },
         "scheduledEventId": "17",
         "startedEventId": "18",
-        "identity": "24316@Andrey",
-        "retryState": "RETRY_STATE_NON_RETRYABLE_FAILURE"
+        "identity": "10884@Andrey"
       }
     },
     {
       "eventId": "20",
-      "eventTime": "2026-12-13T08:31:57.286Z",
+      "eventTime": "2026-12-21T18:21:37.039Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_SCHEDULED",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "media.ocr.local"
+          "name": "media.processing"
         },
         "startToCloseTimeout": "10s",
         "attempt": 1
@@ -366,29 +376,29 @@
     },
     {
       "eventId": "21",
-      "eventTime": "2026-12-13T08:31:57.286Z",
+      "eventTime": "2026-12-21T18:21:37.039Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_STARTED",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "20",
-        "identity": "24316@Andrey",
-        "historySizeBytes": "2665"
+        "identity": "10884@Andrey",
+        "historySizeBytes": "2809"
       }
     },
     {
       "eventId": "22",
-      "eventTime": "2026-12-13T08:31:57.290Z",
+      "eventTime": "2026-12-21T18:21:37.042Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_COMPLETED",
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "20",
-        "identity": "24316@Andrey",
-        "binaryChecksum": "22a85af31680ca767ff291cabc525784",
+        "identity": "10884@Andrey",
+        "binaryChecksum": "e89949dc14b42ab3cb81d16a353aa608",
         "sdkMetadata": {},
         "meteringMetadata": {}
       }
     },
     {
       "eventId": "23",
-      "eventTime": "2026-12-13T08:31:57.290Z",
+      "eventTime": "2026-12-21T18:21:37.042Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_SCHEDULED",
       "activityTaskScheduledEventAttributes": {
         "activityId": "4",
@@ -406,7 +416,7 @@
               "metadata": {
                 "encoding": "anNvbi9wbGFpbg=="
               },
-              "data": "IjI0MjNiMGJjLTMzMDYtNGIxZi1hOTI2LTQ3ZDJmY2U5ZmEzMCI="
+              "data": "IjU3NmQ3NTM0LWIxMjEtNDg2OS04NzliLTJlMmIwYTcwZWI3ZSI="
             },
             {
               "metadata": {
@@ -432,17 +442,17 @@
     },
     {
       "eventId": "24",
-      "eventTime": "2026-12-13T08:31:57.290Z",
+      "eventTime": "2026-12-21T18:21:37.042Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_STARTED",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "23",
-        "identity": "24316@Andrey",
+        "identity": "10884@Andrey",
         "attempt": 1
       }
     },
     {
       "eventId": "25",
-      "eventTime": "2026-12-13T08:31:57.293Z",
+      "eventTime": "2026-12-21T18:21:37.044Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_COMPLETED",
       "activityTaskCompletedEventAttributes": {
         "result": {
@@ -457,16 +467,16 @@
         },
         "scheduledEventId": "23",
         "startedEventId": "24",
-        "identity": "24316@Andrey"
+        "identity": "10884@Andrey"
       }
     },
     {
       "eventId": "26",
-      "eventTime": "2026-12-13T08:31:57.293Z",
+      "eventTime": "2026-12-21T18:21:37.044Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_SCHEDULED",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "media.ocr.local"
+          "name": "media.processing"
         },
         "startToCloseTimeout": "10s",
         "attempt": 1
@@ -474,29 +484,29 @@
     },
     {
       "eventId": "27",
-      "eventTime": "2026-12-13T08:31:57.293Z",
+      "eventTime": "2026-12-21T18:21:37.044Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_STARTED",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "26",
-        "identity": "24316@Andrey",
-        "historySizeBytes": "3170"
+        "identity": "10884@Andrey",
+        "historySizeBytes": "3309"
       }
     },
     {
       "eventId": "28",
-      "eventTime": "2026-12-13T08:31:57.301Z",
+      "eventTime": "2026-12-21T18:21:37.046Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_COMPLETED",
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "26",
-        "identity": "24316@Andrey",
-        "binaryChecksum": "22a85af31680ca767ff291cabc525784",
+        "identity": "10884@Andrey",
+        "binaryChecksum": "e89949dc14b42ab3cb81d16a353aa608",
         "sdkMetadata": {},
         "meteringMetadata": {}
       }
     },
     {
       "eventId": "29",
-      "eventTime": "2026-12-13T08:31:57.301Z",
+      "eventTime": "2026-12-21T18:21:37.046Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_SCHEDULED",
       "activityTaskScheduledEventAttributes": {
         "activityId": "5",
@@ -504,7 +514,7 @@
           "name": "media.processing.purge_workspace"
         },
         "taskQueue": {
-          "name": "media.ocr.local",
+          "name": "media.storage",
           "kind": "TASK_QUEUE_KIND_NORMAL"
         },
         "header": {},
@@ -514,7 +524,7 @@
               "metadata": {
                 "encoding": "anNvbi9wbGFpbg=="
               },
-              "data": "IjI0MjNiMGJjLTMzMDYtNGIxZi1hOTI2LTQ3ZDJmY2U5ZmEzMCI="
+              "data": "IjU3NmQ3NTM0LWIxMjEtNDg2OS04NzliLTJlMmIwYTcwZWI3ZSI="
             }
           ]
         },
@@ -549,17 +559,17 @@
     },
     {
       "eventId": "30",
-      "eventTime": "2026-12-13T08:31:57.301Z",
+      "eventTime": "2026-12-21T18:21:37.047Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_STARTED",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "29",
-        "identity": "24316@Andrey",
+        "identity": "10884@Andrey",
         "attempt": 1
       }
     },
     {
       "eventId": "31",
-      "eventTime": "2026-12-13T08:31:57.303Z",
+      "eventTime": "2026-12-21T18:21:37.048Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_COMPLETED",
       "activityTaskCompletedEventAttributes": {
         "result": {
@@ -573,16 +583,16 @@
         },
         "scheduledEventId": "29",
         "startedEventId": "30",
-        "identity": "24316@Andrey"
+        "identity": "10884@Andrey"
       }
     },
     {
       "eventId": "32",
-      "eventTime": "2026-12-13T08:31:57.303Z",
+      "eventTime": "2026-12-21T18:21:37.048Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_SCHEDULED",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "media.ocr.local"
+          "name": "media.processing"
         },
         "startToCloseTimeout": "10s",
         "attempt": 1
@@ -590,50 +600,37 @@
     },
     {
       "eventId": "33",
-      "eventTime": "2026-12-13T08:31:57.303Z",
+      "eventTime": "2026-12-21T18:21:37.048Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_STARTED",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "32",
-        "identity": "24316@Andrey",
-        "historySizeBytes": "3991"
+        "identity": "10884@Andrey",
+        "historySizeBytes": "4123"
       }
     },
     {
       "eventId": "34",
-      "eventTime": "2026-12-13T08:31:57.308Z",
+      "eventTime": "2026-12-21T18:21:37.054Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_COMPLETED",
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "32",
-        "identity": "24316@Andrey",
-        "binaryChecksum": "22a85af31680ca767ff291cabc525784",
+        "identity": "10884@Andrey",
+        "binaryChecksum": "e89949dc14b42ab3cb81d16a353aa608",
         "sdkMetadata": {},
         "meteringMetadata": {}
       }
     },
     {
       "eventId": "35",
-      "eventTime": "2026-12-13T08:31:57.308Z",
+      "eventTime": "2026-12-21T18:21:37.054Z",
       "eventType": "EVENT_TYPE_WORKFLOW_EXECUTION_FAILED",
       "workflowExecutionFailedEventAttributes": {
         "failure": {
-          "message": "Activity task failed",
-          "cause": {
-            "message": "provider down",
-            "stackTrace": "  File \"C:\\Users\\andre\\MyProjects\\dio.media.srv\\.venv\\Lib\\site-packages\\temporalio\\worker\\_activity.py\", line 407, in _handle_start_activity_task\n    result = await self._execute_activity(\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    ...<6 lines>...\n    )\n    ^\n\n  File \"C:\\Users\\andre\\MyProjects\\dio.media.srv\\.venv\\Lib\\site-packages\\temporalio\\worker\\_activity.py\", line 748, in _execute_activity\n    return await impl.execute_activity(input)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\n  File \"C:\\Users\\andre\\MyProjects\\dio.media.srv\\.venv\\Lib\\site-packages\\temporalio\\worker\\_activity.py\", line 957, in execute_activity\n    return await input.fn(*input.args)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\n  File \"C:\\Users\\andre\\MyProjects\\dio.media.srv\\tests\\integration\\temporal\\test_ocr_workflow.py\", line 96, in recognize\n    raise ApplicationError(\"provider down\", type=\"ProviderUnavailable\", non_retryable=True)\n",
-            "applicationFailureInfo": {
-              "type": "ProviderUnavailable",
-              "nonRetryable": true
-            }
-          },
-          "activityFailureInfo": {
-            "scheduledEventId": "17",
-            "startedEventId": "18",
-            "identity": "24316@Andrey",
-            "activityType": {
-              "name": "media.ocr.recognize_image"
-            },
-            "activityId": "3",
-            "retryState": "RETRY_STATE_NON_RETRYABLE_FAILURE"
+          "message": "Capability failed on recognize: ProviderUnavailable",
+          "stackTrace": "  File \"C:\\Users\\andre\\MyProjects\\dio.media.srv\\.venv\\Lib\\site-packages\\temporalio\\worker\\_workflow_instance.py\", line 2921, in _run_top_level_workflow_function\n    await coro\n\n  File \"C:\\Users\\andre\\MyProjects\\dio.media.srv\\.venv\\Lib\\site-packages\\temporalio\\worker\\_workflow_instance.py\", line 1238, in run_workflow\n    result = await self._inbound.execute_workflow(input)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\n  File \"C:\\Users\\andre\\MyProjects\\dio.media.srv\\.venv\\Lib\\site-packages\\temporalio\\testing\\_workflow.py\", line 918, in execute_workflow\n    return await super().execute_workflow(input)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\n  File \"C:\\Users\\andre\\MyProjects\\dio.media.srv\\.venv\\Lib\\site-packages\\temporalio\\worker\\_interceptor.py\", line 439, in execute_workflow\n    return await self.next.execute_workflow(input)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\n  File \"C:\\Users\\andre\\MyProjects\\dio.media.srv\\.venv\\Lib\\site-packages\\temporalio\\worker\\_workflow_instance.py\", line 3332, in execute_workflow\n    return await input.run_fn(*args)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^\n\n  File \"C:\\Users\\andre\\MyProjects\\dio.media.srv\\src\\infra\\temporal\\workflows\\ocr.py\", line 69, in run\n    await run_processing_lifecycle(job_id, _body, default_error_code=\"ocr_failed\")\n\n  File \"C:\\Users\\andre\\MyProjects\\dio.media.srv\\src\\infra\\temporal\\workflows\\processing.py\", line 196, in run_processing_lifecycle\n    await execute_body()\n\n  File \"C:\\Users\\andre\\MyProjects\\dio.media.srv\\src\\infra\\temporal\\workflows\\ocr.py\", line 39, in _body\n    outcomes = await execute_batched_capability(\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    ...<7 lines>...\n    )\n    ^\n\n  File \"C:\\Users\\andre\\MyProjects\\dio.media.srv\\src\\infra\\temporal\\workflows\\capabilities.py\", line 157, in execute_batched_capability\n    await gather_or_cancel(*(_run_chunk(chunk) for chunk in chunks))\n\n  File \"C:\\Users\\andre\\MyProjects\\dio.media.srv\\src\\infra\\temporal\\workflows\\capabilities.py\", line 54, in gather_or_cancel\n    return list(await asyncio.gather(*tasks))\n                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\n  File \"C:\\Users\\andre\\MyProjects\\dio.media.srv\\src\\infra\\temporal\\workflows\\capabilities.py\", line 141, in _run_chunk\n    to_retry, retry_after = _collect_outcomes(\n                            ~~~~~~~~~~~~~~~~~^\n        outcomes,\n        ^^^^^^^^^\n    ...<5 lines>...\n        best_effort=best_effort,\n        ^^^^^^^^^^^^^^^^^^^^^^^^\n    )\n    ^\n\n  File \"C:\\Users\\andre\\MyProjects\\dio.media.srv\\src\\infra\\temporal\\workflows\\capabilities.py\", line 189, in _collect_outcomes\n    raise ApplicationError(f\"Capability failed on {outcome.step}: {code}\", type=code, non_retryable=True)\n",
+          "applicationFailureInfo": {
+            "type": "ProviderUnavailable",
+            "nonRetryable": true
           }
         },
         "workflowTaskCompletedEventId": "33"

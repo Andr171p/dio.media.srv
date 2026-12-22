@@ -10,19 +10,19 @@ from src.application.video.dtos import SamplingPolicy
 from src.application.video.execution import run_video_preparation
 from src.application.video.preparation import CandidatesSelector, LocalPreparedFrames
 from src.application.video.sampling import FrameSelector
-from src.application.video_analysis.assembly import build_visual_tasks
-from src.application.video_analysis.dtos import VideoAnalysisExecution, VideoAnalysisSpec
+from src.application.video_analysis.assembly import frame_image_source
+from src.application.video_analysis.dtos import PreparedVideoManifest, VideoAnalysisExecution, VideoAnalysisSpec
 from src.application.video_analysis.keys import transcript_result_key
 from src.application.video_analysis.operations import VIDEO_ANALYSIS_OPERATION
 from src.application.video_analysis.preparation import FramePreparationTask, prepare_video
 from src.application.video_analysis.types import VideoFailurePolicy
-from src.domain.processing import ProcessingStatus
-from ...video.scd import pixel_mae
+from src.domain.processing import ProcessingJob, ProcessingStatus
 from src.infra.temporal.activities.utils import heartbeat_every
-from src.infra.temporal.contracts import TranscriptionPlan, VideoExecutionPlan
+from src.infra.temporal.contracts import OcrBatch, PlannedFrame, TranscriptionPlan, VideoExecutionPlan, VisionBatch
 from src.infra.temporal.dependencies.video import get_video_deps, session_factory
 from src.infra.temporal.names import ActivityName
 
+from ...video.scd import pixel_mae
 from ._helpers import load_job, load_source_blob
 
 
@@ -72,41 +72,61 @@ async def prepare_video_plan(job_id: UUID) -> VideoExecutionPlan:
             config=deps.config,
         )
 
-        spec = VideoAnalysisSpec.model_validate(job.spec)
-        execution = VideoAnalysisExecution.model_validate(job.execution)
-
-        ocr_tasks, vision_tasks = build_visual_tasks(
+        return build_video_execution_plan(
             job,
             manifest,
-            source_key=blob.key,
-            source_version_id=blob.version_id,
             max_frame_bytes=deps.config.max_frames_bytes,
+            recognition_concurrency=deps.processing.recognition_concurrency,
         )
 
-        has_audio = (
-            manifest.audio_object_key is not None
-            and spec.transcription is not None
-            and execution.transcription is not None
-        )
-        audio_plan: TranscriptionPlan | None = None
-        if has_audio and manifest.audio_object_key is not None and spec.transcription and execution.transcription:
-            audio_plan = TranscriptionPlan(
-                job_id=job.id,
-                source_key=manifest.audio_object_key,
-                source_version_id=None,
-                spec=spec.transcription,
-                route=execution.transcription,
-                output_key=transcript_result_key(job.id),
-                step_prefix="video:audio",
-                namespace="video-audio",
-                offset_ms=manifest.audio_start_ms or 0,
-                recognition_concurrency=deps.processing.recognition_concurrency,
-            )
 
-        return VideoExecutionPlan(
-            ocr_provider=execution.ocr.model.provider if execution.ocr is not None else None,
-            ocr_tasks=ocr_tasks,
-            vision_tasks=vision_tasks,
-            audio_plan=audio_plan,
-            best_effort=spec.failure_policy == VideoFailurePolicy.BEST_EFFORT,
+def build_video_execution_plan(
+    job: ProcessingJob,
+    manifest: PreparedVideoManifest,
+    *,
+    max_frame_bytes: int,
+    recognition_concurrency: int,
+) -> VideoExecutionPlan:
+    """Собирает компактный wire-план по уже провалидированному манифесту подготовки."""
+
+    spec = VideoAnalysisSpec.model_validate(job.spec)
+    execution = VideoAnalysisExecution.model_validate(job.execution)
+
+    frames = tuple(
+        PlannedFrame(index=frame.index, source=frame_image_source(frame, max_bytes=max_frame_bytes))
+        for frame in manifest.frames
+    )
+    ocr = (
+        OcrBatch(job_id=job.id, execution=execution.ocr, languages=spec.ocr.languages)
+        if spec.ocr is not None and execution.ocr is not None
+        else None
+    )
+    vision = (
+        VisionBatch(job_id=job.id, execution=execution.vision, language=spec.vision.language)
+        if spec.vision is not None and execution.vision is not None
+        else None
+    )
+
+    audio_plan: TranscriptionPlan | None = None
+    if manifest.audio_object_key is not None and spec.transcription is not None and execution.transcription is not None:
+        audio_plan = TranscriptionPlan(
+            job_id=job.id,
+            source_key=manifest.audio_object_key,
+            source_version_id=None,
+            spec=spec.transcription,
+            route=execution.transcription,
+            output_key=transcript_result_key(job.id),
+            step_prefix="video:audio",
+            namespace="video-audio",
+            offset_ms=manifest.audio_start_ms or 0,
+            recognition_concurrency=recognition_concurrency,
         )
+
+    return VideoExecutionPlan(
+        job_id=job.id,
+        frames=frames,
+        ocr=ocr,
+        vision=vision,
+        audio_plan=audio_plan,
+        best_effort=spec.failure_policy == VideoFailurePolicy.BEST_EFFORT,
+    )

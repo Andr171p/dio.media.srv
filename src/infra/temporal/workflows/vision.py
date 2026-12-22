@@ -7,14 +7,13 @@ from temporalio import workflow
 from temporalio.exceptions import ApplicationError
 
 with workflow.unsafe.imports_passed_through():
-    from src.application.vision.dtos import VisionTask
     from src.domain.processing.types import JsonObject
-    from src.infra.temporal.contracts import ArtifactStageSpec, FinalizeInferenceInput
+    from src.infra.temporal.contracts import ArtifactStageSpec, FinalizeInferenceInput, VisionBatch
     from src.infra.temporal.names import ActivityName, WorkflowName
     from src.infra.temporal.policies import DEFAULT_RETRY_POLICY, VISION_RETRY_POLICY
     from src.infra.temporal.queues import PROCESSING_TASK_QUEUE, VISION_TASK_QUEUE
 
-    from .capabilities import execute_batched_capability
+    from .capabilities import execute_batched_capability, image_batches
     from .processing import run_processing_lifecycle, stage_and_publish
 
 
@@ -23,10 +22,10 @@ class VisionWorkflow:
     @workflow.run
     async def run(self, job_id: UUID) -> None:
         async def _body() -> None:
-            task = await workflow.execute_activity(
+            batch = await workflow.execute_activity(
                 ActivityName.BUILD_VISION_TASK,
                 job_id,
-                result_type=VisionTask,
+                result_type=VisionBatch,
                 task_queue=PROCESSING_TASK_QUEUE,
                 start_to_close_timeout=timedelta(seconds=30),
                 schedule_to_close_timeout=timedelta(minutes=5),
@@ -34,14 +33,15 @@ class VisionWorkflow:
             )
 
             outcomes = await execute_batched_capability(
-                (task,),
+                batch.items,
+                adapter=image_batches(batch),
                 activity_name=ActivityName.EXECUTE_VISION_BATCH,
                 task_queue=VISION_TASK_QUEUE,
                 max_attempts=3,
                 start_to_close_timeout=timedelta(minutes=20),
                 retry_policy=VISION_RETRY_POLICY,
             )
-            ref = outcomes[task.target.step].ref
+            ref = outcomes[batch.items[0].step].result_ref(job_id)
             if ref is None:
                 raise ApplicationError("Vision inference produced no result", type="vision_failed", non_retryable=True)
 

@@ -15,7 +15,7 @@ from src.application.transcription.config import TranscriptionConfig
 from src.application.transcription.dtos import Transcript, TranscriptionSpec, TranscriptSegment, TranscriptWord
 from src.application.transcription.merging import merge_chunk_transcripts
 from src.application.video.types import FrameSelectionReason
-from src.application.video_analysis.assembly import TIMELINE_ARTIFACT_TYPE, assemble_video_analysis, build_visual_tasks
+from src.application.video_analysis.assembly import TIMELINE_ARTIFACT_TYPE, assemble_video_analysis
 from src.application.video_analysis.dtos import PreparedFrame, PreparedVideoManifest, TimeRange, VideoAnalysisSpec
 from src.application.video_analysis.keys import timeline_result_key
 from src.application.video_analysis.operations import prepare_video_analysis
@@ -174,16 +174,6 @@ async def test_assemble_video_analysis_writes_timeline_jsonl_and_handles_best_ef
         sampling_version="1",
         preparation_version="1",
     )
-
-    ocr_tasks, vision_tasks = build_visual_tasks(
-        job,
-        manifest,
-        source_key="assets/video.mp4",
-        source_version_id="v1",
-        max_frame_bytes=1024 * 1024,
-    )
-    assert len(ocr_tasks) == 1 and ocr_tasks[0].source.kind == "normalized"
-    assert len(vision_tasks) == 1 and vision_tasks[0].source.kind == "normalized"
 
     storage = FakeObjectStorage()
     ocr_call_id = uuid4()

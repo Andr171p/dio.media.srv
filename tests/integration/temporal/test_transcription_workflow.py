@@ -12,7 +12,7 @@ from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 
 from src.application.audio.dtos import AudioChunk
-from src.application.inference import InferenceResultRef, ModelRef
+from src.application.inference import ModelRef
 from src.application.ingestion.dtos import ScanTarget
 from src.application.transcription.dtos import (
     PreparedRecognition,
@@ -141,15 +141,7 @@ class TranscriptionFakes:
             outcomes: list[TaskOutcome] = []
             for task in tasks:
                 fakes.recognize_calls.append((task.target.job_id, task.target.step))
-                outcomes.append(
-                    TaskOutcome(
-                        step=task.target.step,
-                        ref=InferenceResultRef(
-                            call_id=uuid4(),
-                            object_key=f"result-{task.chunk_target.chunk.index}.json",
-                        ),
-                    )
-                )
+                outcomes.append(TaskOutcome(step=task.target.step, call_id=uuid4()))
             return tuple(outcomes)
 
         @activity.defn(name=ActivityName.ASSEMBLE_TRANSCRIPT)

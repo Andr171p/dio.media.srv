@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING, Annotated, Literal
+from typing import Annotated, Literal
 
 from dataclasses import dataclass
 from uuid import UUID
@@ -10,9 +10,6 @@ from src.application.inference import InferenceTarget, StoredInferenceResponse
 from src.application.processing.dtos import ProcessingResult, ProcessingSpec
 
 from .types import RecognitionMode, TranscriptionProfile
-
-if TYPE_CHECKING:
-    from .routing import TranscriptionRoute
 
 type SpeakerScope = Literal["recording", "chunk"]
 
@@ -146,29 +143,3 @@ class RecognitionTask:
     def __post_init__(self) -> None:
         if self.target.source_key != self.chunk_target.object_key:
             raise ValueError("ASR InferenceTarget source_key does not match RecognitionTarget object_key")
-
-
-def build_recognition_task(
-    *,
-    job_id: UUID,
-    step: str,
-    chunk_target: RecognitionTarget,
-    spec: TranscriptionSpec,
-    route: "TranscriptionRoute",
-    attempt: int = 1,
-    max_source_bytes: int | None = None,
-) -> RecognitionTask:
-    from .routing import build_recognition_spec
-
-    return RecognitionTask(
-        target=InferenceTarget(
-            job_id=job_id,
-            step=step,
-            model=route.model,
-            source_key=chunk_target.object_key,
-            attempt=attempt,
-        ),
-        chunk_target=chunk_target,
-        spec=build_recognition_spec(spec, route),
-        max_source_bytes=max_source_bytes,
-    )

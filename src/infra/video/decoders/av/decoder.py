@@ -313,9 +313,13 @@ def _frame_candidate(
         active_frame = None
 
 
-def _seek(container: InputContainer, stream: VideoStream, *, origin_us: int, start_ms: int) -> None:
+def _seek(container: InputContainer, stream: VideoStream, *, origin_us: int, start_ms: int) -> bool:
     """Если потребитель запросил анализ только последней минуты часового видео,
     не нужно последовательно декодировать предыдущие 59 минут.
+
+    Контейнеры без индекса (MPEG-TS) ищут позицию по timestamp и могут попасть на не-keyframe:
+    декодер тогда отбрасывает кадры до следующего keyframe или падает на битых ссылках.
+    Поэтому позиция проверяется по первому пакету, а ``False`` означает "декодировать с начала".
     """
 
     time_base = _to_fraction(stream.time_base)
@@ -328,9 +332,17 @@ def _seek(container: InputContainer, stream: VideoStream, *, origin_us: int, sta
     offset = Fraction(absolute_us, 1_000_000) // time_base
 
     if stream.start_time is not None and offset <= stream.start_time:
-        return
+        return True
 
     container.seek(offset, stream=stream, backward=True, any_frame=False)
+
+    landed = next((packet for packet in container.demux(stream) if packet.pts is not None), None)
+
+    if landed is None or landed.pts is None or not landed.is_keyframe or landed.pts > offset:
+        return False
+
+    container.seek(offset, stream=stream, backward=True, any_frame=False)
+    return True
 
 
 class PyAvVideoDecoder:
@@ -409,8 +421,11 @@ class PyAvVideoDecoder:
 
                 if self._config.seek_enabled and start_ms > 0:
                     try:
-                        _seek(container, stream, origin_us=origin_us, start_ms=start_ms)
+                        positioned = _seek(container, stream, origin_us=origin_us, start_ms=start_ms)
                     except av.FFmpegError:
+                        positioned = False
+
+                    if not positioned:
                         stack.close()
                         _check_cancelled(cancelled)
                         container, stream = self._open(stack, source, stream_index)

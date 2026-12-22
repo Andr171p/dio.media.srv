@@ -8,6 +8,8 @@ from uuid import UUID
 from .exceptions import InferenceCallConflictError, InvalidInferenceStateError
 from .usage import Usage, merge_usage
 
+ABANDONED_FAILURE_CODE = "abandoned"
+
 
 class InferenceStatus(StrEnum):
     RUNNING = "running"
@@ -191,9 +193,29 @@ def mark_call_unknown(call: InferenceCall, *, now: datetime) -> InferenceCall:
     return _evolve(call, now=now, status=InferenceStatus.UNKNOWN)
 
 
+def abandon_call(call: InferenceCall, *, now: datetime) -> InferenceCall:
+    """Закрывает вызов, результат которого уже никто не заберёт: задача завершилась без него.
+
+    ``provider_request_id`` и ``usage`` сохраняются для сверки с провайдером.
+    """
+
+    if call.status.is_terminal:
+        return call
+
+    return _evolve(
+        call,
+        now=now,
+        status=InferenceStatus.FAILED,
+        failure_code=call.failure_code or ABANDONED_FAILURE_CODE,
+        finished_at=call.finished_at or now,
+    )
+
+
 __all__ = [
+    "ABANDONED_FAILURE_CODE",
     "InferenceCall",
     "InferenceStatus",
+    "abandon_call",
     "attach_provider_request",
     "complete_call",
     "fail_call",

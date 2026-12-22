@@ -23,6 +23,8 @@ def sniff_mime(buffer: bytes) -> str:
         return "audio/wav"
     if buffer.startswith(b"ID3") or buffer[:2] in {b"\xff\xfb", b"\xff\xf3", b"\xff\xf2"}:
         return "audio/mpeg"
+    if buffer[4:8] == b"ftyp":
+        return "video/quicktime" if buffer[8:12] == b"qt  " else "video/mp4"
     return "application/octet-stream"
 
 

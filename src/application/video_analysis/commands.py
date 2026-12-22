@@ -10,8 +10,9 @@ from src.application.ocr.dtos import OcrTask
 from src.application.ocr.recognizer import OcrRecognizer
 from src.application.processing.exceptions import ProcessingNotRunningError
 from src.application.transcription.commands import execute_recognition
-from src.application.transcription.dtos import RecognitionResultRef, RecognitionTarget, build_recognition_task
+from src.application.transcription.dtos import RecognitionResultRef, RecognitionTarget
 from src.application.transcription.recognizer import SpeechRecognizer
+from src.application.transcription.routing import build_recognition_task
 from src.application.vision.analyzer import ImageAnalyzer
 from src.application.vision.commands import execute_vision
 from src.application.vision.dtos import build_vision_task

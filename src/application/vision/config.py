@@ -23,7 +23,7 @@ class VisionConfig(BaseSettings):
 
     fast: VisionProfile = VisionProfile(
         model=ModelRef(provider="aitunnel", id="gemini-3.5-flash-lite"),
-        max_output_tokens=384,
+        max_output_tokens=768,
         max_image_side=1280,
     )
 

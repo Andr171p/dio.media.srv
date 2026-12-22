@@ -64,7 +64,7 @@ class VideoAnalysisSpec(ProcessingSpec):
     ocr: OcrSpec | None = None
     vision: VisionSpec | None = Field(default_factory=VisionSpec)
 
-    max_visual_frames: int | None = Field(default=None, ge=1, le=10_000)
+    max_visual_frames: int | None = Field(default=None, ge=1, le=2_000)
 
     failure_policy: VideoFailurePolicy = VideoFailurePolicy.STRICT
 

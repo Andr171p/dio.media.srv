@@ -8,13 +8,13 @@ from src.application.transcription.config import TranscriptionConfig
 from src.application.transcription.preparation import plan_transcription
 from src.application.transcription.recognizer import AnySpeechRecognizer
 from src.application.video.dtos import SamplingPolicy
-from src.application.video.exceptions import UnsupportedVideoError
 from src.application.vision.config import VisionConfig
 from src.application.vision.operations import plan_vision
 from src.domain.assets import Asset
 from src.domain.processing import JsonObject
 
 from .dtos import VideoAnalysisExecution, VideoAnalysisSpec
+from .exceptions import UnsupportedVideoInputError
 from .manifest import validate_execution
 from .types import VideoAnalysisMode, VideoContentType
 
@@ -111,10 +111,10 @@ def prepare_video_analysis(
     recognizers: Mapping[str, AnySpeechRecognizer],
 ) -> JsonObject:
     if asset.meta is None:
-        raise UnsupportedVideoError("Asset metadata is missing")
+        raise UnsupportedVideoInputError("Asset metadata is missing")
 
     if asset.meta.content_type not in SUPPORTED_CONTENT_TYPES:
-        raise UnsupportedVideoError(f"Unsupported video input: {asset.meta.content_type}")
+        raise UnsupportedVideoInputError(f"Unsupported video input: {asset.meta.content_type}")
 
     execution = plan_video_analysis(
         spec,

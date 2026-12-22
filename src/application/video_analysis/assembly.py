@@ -11,16 +11,16 @@ from src.application.images.dtos import NormalizedImageSource
 from src.application.inference import InferenceResultRef, StoredInferenceResponse
 from src.application.inference.exceptions import InferenceCallConflictError, InferenceResultUnavailableError
 from src.application.inference.recovery import InferenceEnvelopeStore
-from src.application.ocr.dtos import OcrResult, OcrTask
+from src.application.ocr.dtos import OcrResult
 from src.application.vision.commands import MAX_VISION_RESULT_BYTES
-from src.application.vision.dtos import VisionResult, VisionTask, build_vision_task
+from src.application.vision.dtos import VisionResult
 from src.domain.assets import generated_asset_id
 from src.domain.processing import ProcessingJob
 
 from .dtos import PreparedFrame, PreparedVideoManifest, VideoAnalysisResult, VisualObservation
 from .exceptions import PreparationConflictError
 from .keys import timeline_result_key
-from .targets import frame_target, validate_prepared_job, visual_step
+from .targets import validate_prepared_job, visual_step
 from .types import VideoFailurePolicy
 
 TIMELINE_ARTIFACT_TYPE = "timeline"
@@ -45,53 +45,15 @@ class _CollectedTimeline:
     visual_failed: int = 0
 
 
-def _frame_source(frame: PreparedFrame, *, max_bytes: int) -> NormalizedImageSource:
+def frame_image_source(frame: PreparedFrame, *, max_bytes: int) -> NormalizedImageSource:
+    """Источник изображения кадра для OCR и Vision: один и тот же PNG без повторной нормализации."""
+
     return NormalizedImageSource(
         ref=StoredObjectRef(key=frame.object_key, size_bytes=frame.size_bytes, sha256=frame.sha256),
         width=frame.width,
         height=frame.height,
         max_bytes=max_bytes,
     )
-
-
-def build_visual_tasks(
-    job: ProcessingJob,
-    manifest: PreparedVideoManifest,
-    *,
-    source_key: str,
-    source_version_id: str | None,
-    max_frame_bytes: int,
-) -> tuple[tuple[OcrTask, ...], tuple[VisionTask, ...]]:
-    """Формирует списки самодостаточных ``OcrTask`` и ``VisionTask`` по зафиксированному манифесту."""
-
-    spec, execution = validate_prepared_job(job, manifest, source_key=source_key, source_version_id=source_version_id)
-
-    ocr_tasks: list[OcrTask] = []
-    vision_tasks: list[VisionTask] = []
-
-    for frame in manifest.frames:
-        source = _frame_source(frame, max_bytes=max_frame_bytes)
-
-        if spec.ocr is not None and execution.ocr is not None:
-            ocr_tasks.append(
-                OcrTask(
-                    target=frame_target(job, frame, "ocr", execution.ocr.model),
-                    source=source,
-                    languages=spec.ocr.languages,
-                )
-            )
-
-        if spec.vision is not None and execution.vision is not None:
-            vision_tasks.append(
-                build_vision_task(
-                    target=frame_target(job, frame, "vision", execution.vision.model),
-                    source=source,
-                    spec=spec.vision,
-                    execution=execution.vision,
-                )
-            )
-
-    return tuple(ocr_tasks), tuple(vision_tasks)
 
 
 async def _read_frame_result[R: (OcrResult, VisionResult)](
@@ -289,5 +251,5 @@ __all__ = [
     "TIMELINE_FILENAME",
     "AssembledVideoArtifacts",
     "assemble_video_analysis",
-    "build_visual_tasks",
+    "frame_image_source",
 ]

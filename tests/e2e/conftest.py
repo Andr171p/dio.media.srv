@@ -35,8 +35,8 @@ def e2e_stack() -> Iterator[ManagedStack | None]:
         )
 
     stack = ManagedStack(base_url=f"http://{DEFAULT_HOST}:{DEFAULT_PORT}")
-    stack.start()
     try:
+        stack.start()
         yield stack
     finally:
         stack.stop()

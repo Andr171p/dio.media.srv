@@ -4,9 +4,11 @@ from dataclasses import dataclass
 from enum import StrEnum
 from uuid import UUID
 
-from src.application.inference import InferenceResultRef
+from src.application.images.dtos import ImageSource, NormalizedImageSource
+from src.application.inference import InferenceResultRef, InferenceTarget
+from src.application.inference.keys import build_inference_result_key
 from src.application.ingestion.dtos import FinalizedUpload, ScanTarget
-from src.application.ocr.dtos import OcrTask
+from src.application.ocr.dtos import OcrExecution, OcrTask
 from src.application.transcription.dtos import (
     PreparedRecognition,
     RecognitionResultRef,
@@ -14,24 +16,98 @@ from src.application.transcription.dtos import (
     TranscriptionSpec,
 )
 from src.application.transcription.routing import TranscriptionRoute
-from src.application.vision.dtos import VisionTask
+from src.application.vision.dtos import VisionExecution, VisionTask
 from src.domain.assets.security import SecurityReport
 from src.domain.processing import JsonObject
 
 
 @dataclass(frozen=True, slots=True)
 class TaskOutcome:
-    """Результат inference одного элемента батча (кадра / чанка / изображения)."""
+    """Результат inference одного элемента батча (кадра / чанка / изображения).
+
+    Передаётся только ``call_id``: ключ результата детерминирован ``build_inference_result_key``.
+    """
 
     step: str
-    ref: InferenceResultRef | None = None
+    call_id: UUID | None = None
     error_kind: Literal["retryable", "permanent"] | None = None
     error_code: str | None = None
     retry_after_seconds: float | None = None
 
     @property
     def succeeded(self) -> bool:
-        return self.ref is not None
+        return self.call_id is not None
+
+    def result_ref(self, job_id: UUID) -> InferenceResultRef | None:
+        if self.call_id is None:
+            return None
+
+        return InferenceResultRef(call_id=self.call_id, object_key=build_inference_result_key(job_id, self.call_id))
+
+
+@dataclass(frozen=True, slots=True)
+class BatchImageItem:
+    """Изменяемая часть одного inference внутри батча изображений."""
+
+    step: str
+    source: ImageSource
+    attempt: int = 1
+
+
+@dataclass(frozen=True, slots=True)
+class OcrBatch:
+    """Вход ``EXECUTE_OCR_BATCH``: общий execution передаётся один раз на батч."""
+
+    job_id: UUID
+    execution: OcrExecution
+    languages: tuple[str, ...]
+    items: tuple[BatchImageItem, ...] = ()
+
+    def tasks(self) -> tuple[OcrTask, ...]:
+        return tuple(
+            OcrTask(
+                target=InferenceTarget(
+                    job_id=self.job_id,
+                    step=item.step,
+                    model=self.execution.model,
+                    source_key=item.source.ref.key,
+                    attempt=item.attempt,
+                ),
+                source=item.source,
+                languages=self.languages,
+            )
+            for item in self.items
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class VisionBatch:
+    """Вход ``EXECUTE_VISION_BATCH``: prompt и параметры модели передаются один раз на батч."""
+
+    job_id: UUID
+    execution: VisionExecution
+    language: str
+    items: tuple[BatchImageItem, ...] = ()
+
+    def tasks(self) -> tuple[VisionTask, ...]:
+        return tuple(
+            VisionTask(
+                target=InferenceTarget(
+                    job_id=self.job_id,
+                    step=item.step,
+                    model=self.execution.model,
+                    source_key=item.source.ref.key,
+                    attempt=item.attempt,
+                ),
+                source=item.source,
+                language=self.language,
+                prompt_version=self.execution.prompt_version,
+                prompt=self.execution.prompt,
+                max_output_tokens=self.execution.max_output_tokens,
+                max_image_side=self.execution.max_image_side,
+            )
+            for item in self.items
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,10 +184,21 @@ class AssembleTranscriptInput:
 
 
 @dataclass(frozen=True, slots=True)
+class PlannedFrame:
+    index: int
+    source: NormalizedImageSource
+
+
+@dataclass(frozen=True, slots=True)
 class VideoExecutionPlan:
-    ocr_provider: str | None
-    ocr_tasks: tuple[OcrTask, ...]
-    vision_tasks: tuple[VisionTask, ...]
+    """Компактный план fan-out: каждый кадр хранится один раз, а ``ocr`` / ``vision`` -
+    шаблоны батчей без ``items``, общие для всех кадров.
+    """
+
+    job_id: UUID
+    frames: tuple[PlannedFrame, ...]
+    ocr: OcrBatch | None
+    vision: VisionBatch | None
     audio_plan: TranscriptionPlan | None
     best_effort: bool
 

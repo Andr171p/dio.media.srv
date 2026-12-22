@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Iterator
-from os import getenv
+from os import environ, getenv
 
 import httpx
 import pytest
@@ -35,6 +35,9 @@ def live_stack() -> Iterator[ManagedStack]:
 
     apply_e2e_env(providers="live")
     _require_live_credentials()
+    if not (getenv("YANDEX_OCR_API_KEY") and getenv("YANDEX_OCR_FOLDER_ID")):
+        # Worker ocr-cloud не стартует без ключей Yandex OCR; тесты, которым он нужен, skip сами.
+        environ.setdefault("MEDIA_E2E_OCR_CLOUD_REPLICAS", "0")
 
     if not infra_available():
         pytest.skip("Compose infra not reachable (Postgres/Temporal/S3). Run `docker compose up -d`.")
@@ -44,8 +47,8 @@ def live_stack() -> Iterator[ManagedStack]:
         namespace="live",
         providers="live",
     )
-    stack.start()
     try:
+        stack.start()
         yield stack
     finally:
         stack.stop()

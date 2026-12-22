@@ -1,4 +1,4 @@
-"""Экспорт OCR & Vision workflow histories для replay tests."""
+"""Экспорт OCR, Vision & VideoAnalysis workflow histories для replay tests."""
 
 from __future__ import annotations
 
@@ -12,8 +12,10 @@ from temporalio.contrib.pydantic import pydantic_data_converter
 from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 
+from src.application.transcription.types import RecognitionMode
 from src.domain.processing import ProcessingStatus
 from src.infra.temporal.dispatch import WORKFLOW_ROUTES
+from src.infra.temporal.names import ActivityName
 from src.infra.temporal.queues import (
     CORE_QUEUE,
     OCR_CLOUD_TASK_QUEUE,
@@ -23,12 +25,20 @@ from src.infra.temporal.queues import (
     STORAGE_QUEUE,
 )
 from src.infra.temporal.workflows.ocr import OcrWorkflow
+from src.infra.temporal.workflows.video_analysis import VideoAnalysisWorkflow
 from src.infra.temporal.workflows.vision import VisionWorkflow
 from tests.integration.temporal.test_direct_processing_workflow import DIRECT_OPERATIONS, DirectOperation, Lifecycle
 from tests.integration.temporal.test_ocr_workflow import OcrFakes
+from tests.integration.temporal.test_video_analysis_workflow import (
+    VideoFakes,
+    blocked_fan_out,
+    cancel_when_polling,
+    video_workers,
+)
 
 OCR_OUT = Path(__file__).resolve().parents[2] / "resources" / "temporal" / "histories" / "ocr"
 VISION_OUT = Path(__file__).resolve().parents[2] / "resources" / "temporal" / "histories" / "vision"
+VIDEO_OUT = Path(__file__).resolve().parents[2] / "resources" / "temporal" / "histories" / "video_analysis"
 
 
 def _write_history(path: Path, history: object) -> None:
@@ -103,6 +113,25 @@ async def _export_vision(
         _write_history(VISION_OUT / f"{name}.json", await handle.fetch_history())
 
 
+async def _export_video(name: str, fakes: VideoFakes, *, cancel: bool = False) -> None:
+    async with (
+        await WorkflowEnvironment.start_time_skipping(data_converter=pydantic_data_converter) as env,
+        video_workers(env, fakes),
+    ):
+        handle = await env.client.start_workflow(
+            VideoAnalysisWorkflow.run,
+            fakes.job_id,
+            id=f"video-history-{name}-{fakes.job_id}",
+            task_queue=PROCESSING_TASK_QUEUE,
+        )
+        if cancel:
+            await cancel_when_polling(handle, fakes)
+        with contextlib.suppress(WorkflowFailureError):
+            await handle.result()
+
+        _write_history(VIDEO_OUT / f"{name}.json", await handle.fetch_history())
+
+
 async def main() -> None:
     await _export_ocr("success")
     await _export_ocr("failed", fail_recognize=True)
@@ -112,6 +141,19 @@ async def main() -> None:
     await _export_vision("success")
     await _export_vision("publication-retry", retry_publication=True)
     await _export_vision("cancelled", cancelled=True)
+
+    await _export_video("strict_full", VideoFakes(frames=20))
+    await _export_video(
+        "best_effort_retry",
+        VideoFakes(
+            frames=20,
+            ocr_provider="yandex_cloud",
+            best_effort=True,
+            retryable_frames={"ocr": frozenset({5}), "vision": frozenset({3, 11})},
+            failing_activity=ActivityName.PREPARE_AUDIO_CHUNKS,
+        ),
+    )
+    await _export_video("cancelled", blocked_fan_out(), cancel=True)
 
 
 if __name__ == "__main__":

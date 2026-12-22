@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import uuid4
@@ -9,8 +10,10 @@ from uuid import uuid4
 import pytest
 
 from src.application.inference.calls import (
+    ABANDONED_FAILURE_CODE,
     InferenceCall,
     InferenceStatus,
+    abandon_call,
     attach_provider_request,
     complete_call,
     fail_call,
@@ -20,6 +23,7 @@ from src.application.inference.exceptions import InferenceCallConflictError, Inv
 from src.application.inference.usage import Usage, UsageMetric
 
 NOW = datetime(2026, 1, 2, tzinfo=UTC)
+LATER = datetime(2026, 1, 3, tzinfo=UTC)
 
 
 def _running_call(*, status: InferenceStatus = InferenceStatus.RUNNING) -> InferenceCall:
@@ -118,3 +122,31 @@ def test_mark_call_unknown_terminal_is_no_op() -> None:
     terminal = complete_call(_running_call(), result_key="k", now=NOW)
 
     assert mark_call_unknown(terminal, now=NOW) == terminal
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("status", [InferenceStatus.RUNNING, InferenceStatus.UNKNOWN])
+def test_abandon_call_fails_unfinished_call_keeping_provider_facts(status: InferenceStatus) -> None:
+    usage = Usage(metrics={UsageMetric.TOTAL_TOKENS: Decimal(7)})
+    call = replace(_running_call(status=status), provider_request_id="req-1", usage=usage)
+
+    abandoned = abandon_call(call, now=LATER)
+
+    assert abandoned.status is InferenceStatus.FAILED
+    assert abandoned.failure_code == ABANDONED_FAILURE_CODE
+    assert abandoned.finished_at == LATER
+    assert (abandoned.provider_request_id, abandoned.usage) == ("req-1", usage)
+    assert abandoned.revision == call.revision + 1
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "terminal",
+    [
+        complete_call(_running_call(), result_key="k", now=NOW),
+        fail_call(_running_call(), now=NOW, failure_code="rejected"),
+    ],
+    ids=["succeeded", "failed"],
+)
+def test_abandon_call_keeps_terminal_call(terminal: InferenceCall) -> None:
+    assert abandon_call(terminal, now=LATER) == terminal

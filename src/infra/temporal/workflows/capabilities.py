@@ -1,10 +1,8 @@
 """Общий диспетчер capabilities операций (микро-батчинг, rate-limit ретраи и аудио-ветка)."""
 
-from typing import Protocol
-
 import asyncio
-from collections.abc import Sequence
-from dataclasses import replace
+from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import dataclass, replace
 from datetime import timedelta
 from itertools import batched
 from uuid import UUID
@@ -14,44 +12,82 @@ from temporalio.common import RetryPolicy
 from temporalio.exceptions import ActivityError, ApplicationError, is_cancelled_exception
 
 with workflow.unsafe.imports_passed_through():
-    from src.application.inference import InferenceTarget
     from src.application.transcription.dtos import (
         PreparedRecognition,
         RecognitionResultRef,
         RecognitionTarget,
         RecognitionTask,
-        build_recognition_task,
     )
+    from src.application.transcription.routing import build_recognition_task
     from src.application.transcription.types import RecognitionMode
     from src.infra.temporal.contracts import (
         AssembleTranscriptInput,
+        BatchImageItem,
         CollectSpeechTaskInput,
+        OcrBatch,
         PrepareAudioChunksInput,
         TaskOutcome,
         TranscriptionPlan,
         VideoAudioOutcome,
+        VisionBatch,
     )
     from src.infra.temporal.names import ActivityName
     from src.infra.temporal.policies import DEFAULT_RETRY_POLICY, STORAGE_RETRY
     from src.infra.temporal.queues import TRANSCRIPTION_TASK_QUEUE
+
+    from .processing import extract_failure_code
 
 WAIT_CANCELLATION = workflow.ActivityCancellationType.WAIT_CANCELLATION_COMPLETED
 ASYNC_POLL_INTERVAL = timedelta(seconds=5)
 ASYNC_RECOGNITION_TIMEOUT = timedelta(minutes=30)
 
 
-class HasInferenceTarget(Protocol):
-    @property
-    def target(self) -> InferenceTarget: ...
+async def gather_or_cancel[T](*aws: Awaitable[T]) -> list[T]:
+    """``asyncio.gather`` завершается на первой ошибке или отмене, не дожидаясь остальных задач.
+
+    Здесь остальные задачи отменяются и дожидаются: activities с ``WAIT_CANCELLATION_COMPLETED`` должны
+    подтвердить остановку до перехода задачи в FAILED/CANCELLED и очистки workspace.
+    """
+
+    tasks = [asyncio.ensure_future(aw) for aw in aws]
+    try:
+        return list(await asyncio.gather(*tasks))
+    except BaseException:
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        raise
 
 
-def _next_attempt[T: HasInferenceTarget](task: T) -> T:
-    return replace(task, target=replace(task.target, attempt=task.target.attempt + 1))  # type: ignore[type-var]
+@dataclass(frozen=True, slots=True)
+class BatchAdapter[I]:
+    """Как из элементов собрать вход activity и как повторить элемент с ``attempt + 1``."""
+
+    build_input: Callable[[tuple[I, ...]], object]
+    step_of: Callable[[I], str]
+    next_attempt: Callable[[I], I]
 
 
-async def execute_batched_capability[T: HasInferenceTarget](
-    tasks: Sequence[T],
+def image_batches(template: OcrBatch | VisionBatch) -> BatchAdapter[BatchImageItem]:
+    return BatchAdapter(
+        build_input=lambda items: replace(template, items=items),
+        step_of=lambda item: item.step,
+        next_attempt=lambda item: replace(item, attempt=item.attempt + 1),
+    )
+
+
+SPEECH_BATCHES = BatchAdapter[RecognitionTask](
+    build_input=lambda tasks: tasks,
+    step_of=lambda task: task.target.step,
+    next_attempt=lambda task: replace(task, target=replace(task.target, attempt=task.target.attempt + 1)),
+)
+
+
+async def execute_batched_capability[I](
+    items: Sequence[I],
     *,
+    adapter: BatchAdapter[I],
     activity_name: str,
     task_queue: str,
     batch_size: int = 16,
@@ -64,63 +100,95 @@ async def execute_batched_capability[T: HasInferenceTarget](
     """
     1. Режет N задач на микро-батчи (защита Temporal History от 50K лимита).
     2. При 429/unavailable спит в Temporal (workflow.sleep) и ретраит ТОЛЬКО упавшие задачи с attempt + 1.
-    3. В режиме ``STRICT`` падает при исчерпании попыток, в ``BEST_EFFORT`` возвращает частичные результаты.
+    3. В режиме ``STRICT`` падает при исчерпании попыток, в ``BEST_EFFORT`` возвращает частичные результаты,
+       в том числе когда activity батча упала целиком (все его элементы считаются permanent-ошибками).
     """
 
-    if not tasks:
+    if not items:
         return {}
 
     semaphore = asyncio.Semaphore(max_concurrent_batches)
     results: dict[str, TaskOutcome] = {}
 
-    async def _run_chunk(chunk: tuple[T, ...]) -> None:
-        pending: dict[str, T] = {task.target.step: task for task in chunk}
+    async def _run_chunk(chunk: tuple[I, ...]) -> None:
+        pending: dict[str, I] = {adapter.step_of(item): item for item in chunk}
 
         for attempt_round in range(1, max_attempts + 1):
-            async with semaphore:
-                outcomes = await workflow.execute_activity(
-                    activity_name,
-                    tuple(pending.values()),
-                    result_type=tuple[TaskOutcome, ...],
-                    task_queue=task_queue,
-                    start_to_close_timeout=start_to_close_timeout,
-                    schedule_to_close_timeout=start_to_close_timeout * 3,
-                    heartbeat_timeout=timedelta(seconds=30),
-                    cancellation_type=WAIT_CANCELLATION,
-                    retry_policy=retry_policy,
-                )
-
-            to_retry: dict[str, T] = {}
-            max_retry_after = 0.0
-
-            for outcome in outcomes:
-                if outcome.succeeded:
-                    results[outcome.step] = outcome
-
-                elif outcome.error_kind == "retryable" and attempt_round < max_attempts:
-                    to_retry[outcome.step] = _next_attempt(pending[outcome.step])
-                    max_retry_after = max(max_retry_after, outcome.retry_after_seconds or float(2**attempt_round))
-
-                elif best_effort:
-                    results[outcome.step] = outcome
-
-                else:
-                    code = outcome.error_code or "capability_failed"
-                    raise ApplicationError(
-                        f"Capability failed on {outcome.step}: {code}",
-                        type=code,
-                        non_retryable=True,
+            try:
+                async with semaphore:
+                    outcomes = await workflow.execute_activity(
+                        activity_name,
+                        adapter.build_input(tuple(pending.values())),
+                        result_type=tuple[TaskOutcome, ...],
+                        task_queue=task_queue,
+                        start_to_close_timeout=start_to_close_timeout,
+                        schedule_to_close_timeout=start_to_close_timeout * 3,
+                        heartbeat_timeout=timedelta(seconds=30),
+                        cancellation_type=WAIT_CANCELLATION,
+                        retry_policy=retry_policy,
                     )
+            except ActivityError as error:
+                if is_cancelled_exception(error) or not best_effort:
+                    raise
 
+                code = extract_failure_code(error, default="capability_failed")
+                workflow.logger.warning("Best-effort batch %s failed with %s", activity_name, code)
+                results.update(
+                    {step: TaskOutcome(step=step, error_kind="permanent", error_code=code) for step in pending}
+                )
+                return
+
+            to_retry, retry_after = _collect_outcomes(
+                outcomes,
+                pending,
+                results,
+                adapter=adapter,
+                attempt_round=attempt_round,
+                can_retry=attempt_round < max_attempts,
+                best_effort=best_effort,
+            )
             if not to_retry:
                 return
 
-            await workflow.sleep(min(max_retry_after, 60.0))
+            await workflow.sleep(min(retry_after, 60.0))
             pending = to_retry
 
-    chunks = [tuple(batch) for batch in batched(tasks, batch_size, strict=False)]
-    await asyncio.gather(*(_run_chunk(chunk) for chunk in chunks))
+    chunks = [tuple(batch) for batch in batched(items, batch_size, strict=False)]
+    await gather_or_cancel(*(_run_chunk(chunk) for chunk in chunks))
     return results
+
+
+def _collect_outcomes[I](
+    outcomes: Sequence[TaskOutcome],
+    pending: dict[str, I],
+    results: dict[str, TaskOutcome],
+    *,
+    adapter: BatchAdapter[I],
+    attempt_round: int,
+    can_retry: bool,
+    best_effort: bool,
+) -> tuple[dict[str, I], float]:
+    """Раскладывает outcomes раунда: успехи и финальные ошибки в ``results``, retryable - в следующий раунд."""
+
+    to_retry: dict[str, I] = {}
+    retry_after = 0.0
+
+    for outcome in outcomes:
+        if outcome.succeeded:
+            results[outcome.step] = outcome
+
+        elif outcome.error_kind == "retryable" and can_retry:
+            to_retry[outcome.step] = adapter.next_attempt(pending[outcome.step])
+            retry_after = max(retry_after, outcome.retry_after_seconds or float(2**attempt_round))
+
+        elif best_effort:
+            results[outcome.step] = outcome
+
+        else:
+            code = outcome.error_code or "capability_failed"
+            raise ApplicationError(f"Capability failed on {outcome.step}: {code}", type=code, non_retryable=True)
+
+    return to_retry, retry_after
 
 
 async def _wait_for_async_speech(call_id: UUID) -> None:
@@ -182,17 +250,7 @@ async def _run_async_speech_tasks(
                 retry_policy=DEFAULT_RETRY_POLICY,
             )
 
-    running = [asyncio.create_task(_one(task)) for task in tasks]
-    group = asyncio.gather(*running)
-    try:
-        return list(await asyncio.shield(group))
-    except BaseException:
-        for handle in running:
-            if not handle.done():
-                handle.cancel()
-        await asyncio.gather(*running, return_exceptions=True)
-        await asyncio.gather(group, return_exceptions=True)
-        raise
+    return await gather_or_cancel(*(_one(task) for task in tasks))
 
 
 def _build_speech_tasks(plan: TranscriptionPlan, targets: Sequence[RecognitionTarget]) -> tuple[RecognitionTask, ...]:
@@ -243,6 +301,7 @@ async def execute_transcription_branch(
         if prepared.mode == RecognitionMode.DIRECT:
             outcomes = await execute_batched_capability(
                 tasks,
+                adapter=SPEECH_BATCHES,
                 activity_name=ActivityName.EXECUTE_SPEECH_BATCH,
                 task_queue=TRANSCRIPTION_TASK_QUEUE,
                 batch_size=4,
@@ -250,13 +309,9 @@ async def execute_transcription_branch(
                 retry_policy=DEFAULT_RETRY_POLICY,
             )
             results = tuple(
-                RecognitionResultRef(
-                    chunk_index=by_step[step],
-                    call_id=outcome.ref.call_id,
-                    object_key=outcome.ref.object_key,
-                )
+                RecognitionResultRef(chunk_index=by_step[step], call_id=ref.call_id, object_key=ref.object_key)
                 for step, outcome in outcomes.items()
-                if outcome.ref is not None
+                if (ref := outcome.result_ref(plan.job_id)) is not None
             )
         elif prepared.mode == RecognitionMode.ASYNC:
             results = tuple(await _run_async_speech_tasks(tasks, concurrency=plan.recognition_concurrency))
@@ -294,4 +349,11 @@ async def execute_transcription_branch(
         return VideoAudioOutcome(transcript_ready=False, failed_count=1)
 
 
-__all__ = ["HasInferenceTarget", "execute_batched_capability", "execute_transcription_branch"]
+__all__ = [
+    "SPEECH_BATCHES",
+    "BatchAdapter",
+    "execute_batched_capability",
+    "execute_transcription_branch",
+    "gather_or_cancel",
+    "image_batches",
+]

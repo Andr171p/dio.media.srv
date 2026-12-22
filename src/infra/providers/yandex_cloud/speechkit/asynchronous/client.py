@@ -124,7 +124,11 @@ class SpeechKitClient:
             return tuple(events)
 
         except (ValueError, ValidationError, UnicodeError):
-            raise ProviderError(YANDEX_CLOUD_PROVIDER, ProviderErrorType.INVALID_RESPONSE, request_id=operation_id) from None
+            raise ProviderError(
+                YANDEX_CLOUD_PROVIDER,
+                ProviderErrorType.INVALID_RESPONSE,
+                request_id=operation_id,
+            ) from None
 
     async def close(self) -> None:
         async with self._lock:

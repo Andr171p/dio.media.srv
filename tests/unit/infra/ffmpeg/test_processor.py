@@ -135,7 +135,7 @@ async def test_probe_invokes_ffprobe(
         "format": {"duration": "0.5"},
     }
     run = AsyncMock(return_value=(json.dumps(payload).encode(), b""))
-    monkeypatch.setattr("src.infra.ffmpeg.audio_processor.run_process", run)
+    monkeypatch.setattr("src.infra.ffmpeg.audio.processor.run_process", run)
 
     info = await processor.probe(source)
 
@@ -158,7 +158,7 @@ async def test_normalize_writes_via_temp_file(
     async def fake_run_to_file(cmd: list[str], destination: Path, *, timeout: float = 600) -> None:
         destination.write_bytes(b"WAVDATA")  # noqa: ASYNC240
 
-    monkeypatch.setattr("src.infra.ffmpeg.audio_processor.run_process_to_file", fake_run_to_file)
+    monkeypatch.setattr("src.infra.ffmpeg.audio.processor.run_process_to_file", fake_run_to_file)
 
     await processor.normalize(source, target, sample_rate=16_000, channels=1)
 
@@ -189,7 +189,7 @@ async def test_extract_invokes_ffmpeg_with_chunk_bounds(
         captured["args"] = cmd
         destination.write_bytes(b"CHUNK")  # noqa: ASYNC240
 
-    monkeypatch.setattr("src.infra.ffmpeg.audio_processor.run_process_to_file", fake_run_to_file)
+    monkeypatch.setattr("src.infra.ffmpeg.audio.processor.run_process_to_file", fake_run_to_file)
 
     await processor.extract(source, target, chunk)
 

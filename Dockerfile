@@ -29,6 +29,20 @@ COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-default-groups --group onnx --no-install-project --no-editable
 
+# --- Python deps (video — + PyAV / numpy / pyvips) ---------------------------
+FROM python-base AS dependencies-video
+WORKDIR /app
+COPY --from=uv /uv /usr/local/bin/uv
+ENV UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY pyproject.toml uv.lock ./
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --locked --no-default-groups --group video --group imaging --no-install-project --no-editable
+
 # --- Shared runtime base -----------------------------------------------------
 FROM python-base AS runtime-base
 WORKDIR /app
@@ -63,6 +77,19 @@ RUN chown -R media:media /app /models
 ENV SILERO_VAD_MODEL_PATH=/models/silero_vad.onnx
 USER media
 CMD ["python", "-m", "src.bootstrap.workers", "transcription"]
+
+# --- Video worker (ffprobe/ffmpeg + libvips для PNG-кадров) -------------------
+FROM runtime-base AS video
+USER root
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg libvips42t64 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=dependencies-video /app/.venv ./.venv
+RUN chown -R media:media /app
+
+USER media
+CMD ["python", "-m", "src.bootstrap.workers", "video"]
 
 # --- API / default image (последний stage = default `docker build`) ----------
 FROM runtime-base AS api

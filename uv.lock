@@ -709,6 +709,7 @@ test = [
 ]
 video = [
     { name = "av" },
+    { name = "numpy" },
 ]
 
 [package.metadata]
@@ -746,7 +747,10 @@ test = [
     { name = "pytest-mock", specifier = ">=3.17.0" },
     { name = "testcontainers", extras = ["postgres"], specifier = ">=4.15.0" },
 ]
-video = [{ name = "av", specifier = ">=19.1.0" }]
+video = [
+    { name = "av", specifier = ">=19.1.0" },
+    { name = "numpy", specifier = ">=2.5.5" },
+]
 
 [[package]]
 name = "dnspython"

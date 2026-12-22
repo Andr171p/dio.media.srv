@@ -17,16 +17,19 @@ from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 
 from src.application.images.dtos import RawImageSource
-from src.application.inference import InferenceResultRef, InferenceTarget, ModelRef
+from src.application.inference import ModelRef
 from src.application.ingestion.dtos import ScanTarget
-from src.application.ocr.dtos import OcrTask
-from src.application.vision.dtos import VisionTask
+from src.application.ocr.dtos import OcrExecution
+from src.application.vision.dtos import VisionExecution
 from src.domain.processing import ProcessingStatus
 from src.infra.temporal.contracts import (
+    BatchImageItem,
     CompleteProcessingInput,
     FinalizeInferenceInput,
+    OcrBatch,
     StageArtifactInput,
     TaskOutcome,
+    VisionBatch,
 )
 from src.infra.temporal.names import ActivityName
 from src.infra.temporal.queues import (
@@ -73,6 +76,10 @@ DIRECT_OPERATIONS = [
         id="vision",
     ),
 ]
+
+
+def _image_item(job_id: UUID, step: str) -> BatchImageItem:
+    return BatchImageItem(step=step, source=RawImageSource(ref=StoredObjectRef(key=f"assets/{job_id}/img.png")))
 
 
 @pytest.fixture
@@ -123,37 +130,29 @@ class Lifecycle:
             return self.status
 
         @activity.defn(name=ActivityName.BUILD_OCR_TASK)
-        async def build_ocr_task(job_id: UUID) -> OcrTask:
+        async def build_ocr_task(job_id: UUID) -> OcrBatch:
             assert job_id == self.job_id
-            key = f"assets/{job_id}/img.png"
-            return OcrTask(
-                target=InferenceTarget(
-                    job_id=job_id,
-                    step="recognize",
-                    model=ModelRef(provider="rapidocr", id="m1"),
-                    source_key=key,
-                ),
-                source=RawImageSource(ref=StoredObjectRef(key=key)),
+            return OcrBatch(
+                job_id=job_id,
+                execution=OcrExecution(model=ModelRef(provider="rapidocr", id="m1")),
                 languages=("ru",),
+                items=(_image_item(job_id, "recognize"),),
             )
 
         @activity.defn(name=ActivityName.BUILD_VISION_TASK)
-        async def build_vision_task(job_id: UUID) -> VisionTask:
+        async def build_vision_task(job_id: UUID) -> VisionBatch:
             assert job_id == self.job_id
-            key = f"assets/{job_id}/img.png"
-            return VisionTask(
-                target=InferenceTarget(
-                    job_id=job_id,
-                    step="analyze",
+            return VisionBatch(
+                job_id=job_id,
+                execution=VisionExecution(
                     model=ModelRef(provider="aitunnel", id="m1"),
-                    source_key=key,
+                    prompt_version="v1",
+                    prompt="Describe",
+                    max_output_tokens=256,
+                    max_image_side=1280,
                 ),
-                source=RawImageSource(ref=StoredObjectRef(key=key)),
                 language="ru",
-                prompt_version="v1",
-                prompt="Describe",
-                max_output_tokens=256,
-                max_image_side=1280,
+                items=(_image_item(job_id, "analyze"),),
             )
 
         @activity.defn(name=operation.finalize)
@@ -188,20 +187,15 @@ class Lifecycle:
             while self.block_inference:
                 activity.heartbeat()
                 await asyncio.sleep(0.1)
-            return (
-                TaskOutcome(
-                    step=step,
-                    ref=InferenceResultRef(call_id=self.call_id, object_key=f"processing/{job_id}/resp.json"),
-                ),
-            )
+            return (TaskOutcome(step=step, call_id=self.call_id),)
 
         @activity.defn(name=ActivityName.EXECUTE_OCR_BATCH)
-        async def ocr_batch(tasks: tuple[OcrTask, ...]) -> tuple[TaskOutcome, ...]:
-            return await _infer(tasks[0].target.step, tasks[0].target.job_id)
+        async def ocr_batch(batch: OcrBatch) -> tuple[TaskOutcome, ...]:
+            return await _infer(batch.items[0].step, batch.job_id)
 
         @activity.defn(name=ActivityName.EXECUTE_VISION_BATCH)
-        async def vision_batch(tasks: tuple[VisionTask, ...]) -> tuple[TaskOutcome, ...]:
-            return await _infer(tasks[0].target.step, tasks[0].target.job_id)
+        async def vision_batch(batch: VisionBatch) -> tuple[TaskOutcome, ...]:
+            return await _infer(batch.items[0].step, batch.job_id)
 
         return [ocr_batch, vision_batch]
 

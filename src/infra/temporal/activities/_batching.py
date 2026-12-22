@@ -28,7 +28,7 @@ async def run_capability_batch[T](
 
             try:
                 ref = await execute_one(task)
-                outcomes.append(TaskOutcome(step=step, ref=ref))
+                outcomes.append(TaskOutcome(step=step, call_id=ref.call_id))
             except ProviderError as err:
                 media_metrics.provider_error(provider=err.provider, error_type=err.error_type.value)
                 is_retryable = err.error_type == ProviderErrorType.UNAVAILABLE

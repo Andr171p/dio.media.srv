@@ -3,13 +3,14 @@
 from uuid import UUID
 
 from ddf.application.storage import StoredObjectRef
+from sqlalchemy.ext.asyncio import AsyncSession
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
 from src.application.images.dtos import RawImageSource
-from src.application.inference import InferenceTarget
+from src.application.inference.commands import abandon_unfinished_inference_calls
 from src.application.ocr.commands import OCR_INFERENCE_STEP
-from src.application.ocr.dtos import OcrExecution, OcrSpec, OcrTask
+from src.application.ocr.dtos import OcrExecution, OcrSpec
 from src.application.ocr.operations import OCR_OPERATION
 from src.application.ocr.publication import finalize_ocr_summary
 from src.application.processing import commands
@@ -32,22 +33,26 @@ from src.application.video_analysis.assembly import (
 from src.application.video_analysis.manifest import load_prepared_video
 from src.application.video_analysis.operations import VIDEO_ANALYSIS_OPERATION
 from src.application.vision.commands import VISION_INFERENCE_STEP
-from src.application.vision.dtos import VisionExecution, VisionSpec, VisionTask, build_vision_task
+from src.application.vision.dtos import VisionExecution, VisionSpec
 from src.application.vision.operations import VISION_OPERATION
 from src.application.vision.publication import finalize_vision_summary
 from src.domain.assets import PRIMARY_STORAGE_ID, AssetRef
-from src.domain.processing import JsonObject, ProcessingStatus
+from src.domain.processing import JsonObject, ProcessingJob, ProcessingStatus
 from src.infra.providers.aitunnel import AITUNNEL_PROVIDER
 from src.infra.temporal.activities.utils import heartbeat_every
 from src.infra.temporal.contracts import (
     ArtifactStageSpec,
     AssembleVideoInput,
+    BatchImageItem,
     CompleteProcessingInput,
     FinalizedJobOutput,
     FinalizeInferenceInput,
+    OcrBatch,
     StageArtifactInput,
     TranscriptionPlan,
+    VisionBatch,
 )
+from src.infra.temporal.dependencies.inference import inference_repository, log_inference_usage
 from src.infra.temporal.dependencies.processing import get_processing_deps, publication_scope, session_factory
 from src.infra.temporal.names import ActivityName
 
@@ -69,6 +74,18 @@ async def start_processing(job_id: UUID) -> ProcessingStatus:
         return job.status
 
 
+async def _abandon_unfinished_calls(job: ProcessingJob, session: AsyncSession) -> None:
+    """Workflow вызывает FAIL/CONFIRM_CANCELLATION после остановки всех inference activities задачи."""
+
+    if job.status in {ProcessingStatus.FAILED, ProcessingStatus.CANCELLED}:
+        await abandon_unfinished_inference_calls(
+            job.id,
+            repository=inference_repository(session),
+            publish_usage=log_inference_usage,
+            uow=session,
+        )
+
+
 @activity.defn(name=ActivityName.FAIL_PROCESSING)
 async def fail_processing(job_id: UUID, failure_code: str) -> ProcessingStatus:
     deps = get_processing_deps()
@@ -81,6 +98,7 @@ async def fail_processing(job_id: UUID, failure_code: str) -> ProcessingStatus:
             outbox=deps.outbox(session),
             uow=session,
         )
+        await _abandon_unfinished_calls(job, session)
         return job.status
 
 
@@ -109,6 +127,7 @@ async def confirm_processing_cancellation(job_id: UUID) -> ProcessingStatus:
             outbox=deps.outbox(session),
             uow=session,
         )
+        await _abandon_unfinished_calls(job, session)
         return job.status
 
 
@@ -142,7 +161,7 @@ async def complete_processing(request: CompleteProcessingInput) -> None:
 
 
 @activity.defn(name=ActivityName.BUILD_OCR_TASK)
-async def build_ocr_task(job_id: UUID) -> OcrTask:
+async def build_ocr_task(job_id: UUID) -> OcrBatch:
     deps = get_processing_deps()
     job = await load_job(job_id, deps=deps, session_factory=session_factory, expected_operation=OCR_OPERATION)
     if job.status != ProcessingStatus.RUNNING:
@@ -152,18 +171,19 @@ async def build_ocr_task(job_id: UUID) -> OcrTask:
     spec = OcrSpec.model_validate(job.spec)
     execution = OcrExecution.model_validate(job.execution)
 
-    return OcrTask(
-        target=InferenceTarget(
-            job_id=job.id,
-            step=OCR_INFERENCE_STEP,
-            model=execution.model,
-            source_key=blob.key,
-        ),
-        source=RawImageSource(
-            ref=StoredObjectRef(key=blob.key, version_id=blob.version_id),
-            max_bytes=deps.config.max_source_size_bytes,
-        ),
+    return OcrBatch(
+        job_id=job.id,
+        execution=execution,
         languages=spec.languages,
+        items=(
+            BatchImageItem(
+                step=OCR_INFERENCE_STEP,
+                source=RawImageSource(
+                    ref=StoredObjectRef(key=blob.key, version_id=blob.version_id),
+                    max_bytes=deps.config.max_source_size_bytes,
+                ),
+            ),
+        ),
     )
 
 
@@ -184,7 +204,7 @@ async def finalize_ocr(request: FinalizeInferenceInput) -> JsonObject:
 
 
 @activity.defn(name=ActivityName.BUILD_VISION_TASK)
-async def build_vision_task_activity(job_id: UUID) -> VisionTask:
+async def build_vision_task_activity(job_id: UUID) -> VisionBatch:
     deps = get_processing_deps()
     job = await load_job(job_id, deps=deps, session_factory=session_factory, expected_operation=VISION_OPERATION)
     if job.status != ProcessingStatus.RUNNING:
@@ -201,19 +221,19 @@ async def build_vision_task_activity(job_id: UUID) -> VisionTask:
             non_retryable=True,
         )
 
-    return build_vision_task(
-        target=InferenceTarget(
-            job_id=job.id,
-            step=VISION_INFERENCE_STEP,
-            model=execution.model,
-            source_key=blob.key,
-        ),
-        source=RawImageSource(
-            ref=StoredObjectRef(key=blob.key, version_id=blob.version_id),
-            max_bytes=deps.config.max_source_size_bytes,
-        ),
-        spec=spec,
+    return VisionBatch(
+        job_id=job.id,
         execution=execution,
+        language=spec.language,
+        items=(
+            BatchImageItem(
+                step=VISION_INFERENCE_STEP,
+                source=RawImageSource(
+                    ref=StoredObjectRef(key=blob.key, version_id=blob.version_id),
+                    max_bytes=deps.config.max_source_size_bytes,
+                ),
+            ),
+        ),
     )
 
 
@@ -291,8 +311,8 @@ async def assemble_video_results(request: AssembleVideoInput) -> FinalizedJobOut
             max_bytes=deps.video_config.max_manifest_bytes,
         )
 
-        ocr_refs = {step: outcome.ref for step, outcome in request.ocr_outcomes.items()}
-        vision_refs = {step: outcome.ref for step, outcome in request.vision_outcomes.items()}
+        ocr_refs = {step: outcome.result_ref(job.id) for step, outcome in request.ocr_outcomes.items()}
+        vision_refs = {step: outcome.result_ref(job.id) for step, outcome in request.vision_outcomes.items()}
 
         assembled = await assemble_video_analysis(
             job,
