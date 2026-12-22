@@ -9,3 +9,5 @@
 - [OCR release checklist](development/ocr-release-checklist.md) — DoD закрытия OCR
 - [OCR benchmark report](development/ocr-benchmark-report.md) — RapidOCR vs Yandex на dios-ocr-v1
 - [Vision — бенчмарк и нагрузка](development/vision-benchmark-report.md) — качество моделей на AI Tunnel и производительность Media с симулятором
+- [Video analysis — результаты тестирования](development/video-analysis-test-report.md) — что проверено, итоги E2E / live / нагрузки, открытые вопросы и команды запуска
+- [Video analysis — результаты тестирования](development/video-analysis-test-report.md) — что проверено, результаты, оценка времени, открытые вопросы и команды запуска

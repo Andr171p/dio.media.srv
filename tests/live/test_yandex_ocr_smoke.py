@@ -39,7 +39,7 @@ async def test_yandex_ocr_live_smoke_reads_identifier() -> None:
 
     from src.application.images.dtos import PreparedImage
     from src.infra.providers.yandex_cloud.ocr.config import YandexOcrConfig
-    from src.infra.providers.yandex_cloud.ocr import YandexOcrRecognizer
+    from src.infra.providers.yandex_cloud.ocr.sync import YandexOcrRecognizer
 
     content, width, height = _png()
     image = PreparedImage(content=content, mime_type="image/png", width=width, height=height)
@@ -71,7 +71,7 @@ async def test_yandex_ocr_live_rotation_contract() -> None:
     from src.application.images.dtos import PreparedImage
     from src.application.inference.provider_errors import ProviderError
     from src.infra.providers.yandex_cloud.ocr.config import YandexOcrConfig
-    from src.infra.providers.yandex_cloud.ocr import YandexOcrRecognizer
+    from src.infra.providers.yandex_cloud.ocr.sync import YandexOcrRecognizer
 
     content, width, height = _png(text="ROTATE-CHECK-42", rotate=90)
     image = PreparedImage(content=content, mime_type="image/png", width=width, height=height)

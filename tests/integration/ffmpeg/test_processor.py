@@ -4,9 +4,9 @@ from pathlib import Path
 import pytest
 
 from src.application.audio.dtos import AudioChunk
+from src.infra.ffmpeg.audio.processor import FFmpegAudioProcessor
 from src.infra.ffmpeg.config import MediaToolsConfig
 from src.infra.ffmpeg.exceptions import FFmpegError
-from src.infra.ffmpeg.audio.processor import FFmpegAudioProcessor
 from src.infra.ffmpeg.utils import run_process
 
 _HAS_FFMPEG = shutil.which("ffmpeg") is not None and shutil.which("ffprobe") is not None

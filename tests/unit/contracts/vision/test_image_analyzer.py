@@ -15,7 +15,7 @@ from src.application.inference.provider_errors import ProviderError, ProviderErr
 from src.application.vision.dtos import VisionResult
 from src.application.vision.exceptions import UnsupportedVisionInputError
 from src.application.vision.types import ImageKind
-from src.infra.providers.aitunnel import MAX_IMAGE_BYTES, MAX_RESPONSE_BYTES
+from src.infra.providers.aitunnel.vision.consts import MAX_IMAGE_BYTES, MAX_RESPONSE_BYTES
 from tests.unit.contracts.vision.http_exchange import AnalyzerContract, WireExchange
 
 pytestmark = pytest.mark.unit

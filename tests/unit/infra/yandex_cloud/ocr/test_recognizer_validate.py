@@ -12,7 +12,7 @@ from src.application.ocr.exceptions import (
     UnsupportedOcrLanguageError,
 )
 from src.infra.providers.yandex_cloud.ocr.config import YandexOcrConfig
-from src.infra.providers.yandex_cloud.ocr import YandexOcrRecognizer
+from src.infra.providers.yandex_cloud.ocr.sync import YandexOcrRecognizer
 
 
 def _recognizer() -> YandexOcrRecognizer:

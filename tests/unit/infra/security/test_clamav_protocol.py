@@ -14,7 +14,8 @@ from src.application.security.exceptions import (
     ScannerUnavailableError,
 )
 from src.domain.assets.security import SecurityVerdict
-from src.infra.antivirus.clamav import ClamAvClient, _parse_response, _parse_signature_database_at
+from src.infra.antivirus.clamav import ClamAvClient
+from src.infra.antivirus.clamav.client import _parse_response, _parse_signature_database_at
 from src.infra.antivirus.clamav.config import ClamAvConfig
 
 _FRAME = struct.Struct("!I")

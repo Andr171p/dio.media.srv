@@ -14,8 +14,7 @@ from src.application.inference.provider_errors import ProviderError
 from src.application.vision.config import VisionConfig, VisionProfile
 from src.application.vision.dtos import VisionExecution
 from src.application.vision.prompts import DEFAULT_VISION_PROMPT, VISION_PROMPT_VERSION, resolve_system_prompt
-from src.infra.providers.aitunnel import AiTunnelConfig
-from src.infra.providers.aitunnel import AiTunnelImageAnalyzer
+from src.infra.providers.aitunnel import AiTunnelConfig, AiTunnelImageAnalyzer
 from tests.benchmarks.vision.dataset import DATASET, Sample, Task, load_dataset
 from tests.benchmarks.vision.metrics import Review, summarize
 

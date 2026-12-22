@@ -19,14 +19,14 @@ from src.application.vision.operations import prepare_vision
 from src.application.vision.publication import PublicationTransaction
 from src.domain.assets import BlobRef
 from src.domain.processing import ProcessingJob, ProcessingStatus
-from src.infra.providers.aitunnel import AiTunnelImageAnalyzer
-from src.infra.providers.aitunnel import SUPPORTED_MODELS
 from src.infra.database.repositories import (
     SqlAlchemyAssetRepository,
     SqlAlchemyInferenceCallRepository,
     SqlAlchemyProcessingJobRepository,
 )
 from src.infra.outbox import OUTBOX_CHANNEL
+from src.infra.providers.aitunnel import AiTunnelImageAnalyzer
+from src.infra.providers.aitunnel.vision.consts import SUPPORTED_MODELS
 from src.infra.temporal.dependencies.inference import log_inference_usage, make_inference_scope
 from tests.support.clients.simulator import SimulatorAdmin
 from tests.support.factories.assets import build_file_meta, build_ready_asset
