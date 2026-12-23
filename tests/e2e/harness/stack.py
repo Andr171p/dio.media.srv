@@ -239,6 +239,14 @@ class ManagedStack:
             "workers-vision.log",
             otel_service="media-workers-vision",
         )
+        video_replicas = max(0, int(os.getenv("MEDIA_E2E_VIDEO_REPLICAS", "1")))
+        for index in range(video_replicas):
+            suffix = "" if index == 0 else f"-{index + 1}"
+            self._spawn(
+                [sys.executable, "-m", "src.bootstrap.workers", "video"],
+                f"workers-video{suffix}.log",
+                otel_service=f"media-workers-video{suffix}",
+            )
         self._spawn(
             [sys.executable, "-m", "tests.e2e.harness.relay"],
             "relay.log",

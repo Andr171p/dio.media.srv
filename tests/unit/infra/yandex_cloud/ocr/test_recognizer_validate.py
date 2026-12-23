@@ -5,14 +5,14 @@ from __future__ import annotations
 import pytest
 from pydantic import SecretStr
 
-from src.application.imaging.dtos import PreparedImage
+from src.application.images.dtos import PreparedImage
 from src.application.ocr.exceptions import (
     UnsupportedOcrConfigurationError,
     UnsupportedOcrInputError,
     UnsupportedOcrLanguageError,
 )
-from src.infra.yandex_cloud.ocr.config import YandexOcrConfig
-from src.infra.yandex_cloud.ocr.sync import YandexOcrRecognizer
+from src.infra.providers.yandex_cloud.ocr.config import YandexOcrConfig
+from src.infra.providers.yandex_cloud.ocr.sync import YandexOcrRecognizer
 
 
 def _recognizer() -> YandexOcrRecognizer:

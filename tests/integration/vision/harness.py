@@ -9,7 +9,7 @@ from ddf.infra.outbox.sqlalchemy import SqlAlchemyOutboxStore
 from ddf.infra.s3 import S3Client
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from src.application.imaging.dtos import PreparedImage
+from src.application.images.dtos import PreparedImage
 from src.application.inference import InferenceCall, InferenceResultRef
 from src.application.inference.scopes import InferenceScope
 from src.application.vision.commands import VISION_INFERENCE_STEP, analyze_image
@@ -19,14 +19,14 @@ from src.application.vision.operations import prepare_vision
 from src.application.vision.publication import PublicationTransaction
 from src.domain.assets import BlobRef
 from src.domain.processing import ProcessingJob, ProcessingStatus
-from src.infra.aitunnel.vision import AiTunnelImageAnalyzer
-from src.infra.aitunnel.vision.consts import SUPPORTED_MODELS
 from src.infra.database.repositories import (
     SqlAlchemyAssetRepository,
     SqlAlchemyInferenceCallRepository,
     SqlAlchemyProcessingJobRepository,
 )
 from src.infra.outbox import OUTBOX_CHANNEL
+from src.infra.providers.aitunnel import AiTunnelImageAnalyzer
+from src.infra.providers.aitunnel.vision.consts import SUPPORTED_MODELS
 from src.infra.temporal.dependencies.inference import log_inference_usage, make_inference_scope
 from tests.support.clients.simulator import SimulatorAdmin
 from tests.support.factories.assets import build_file_meta, build_ready_asset

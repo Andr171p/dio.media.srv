@@ -10,6 +10,7 @@ from ddf.application.uow import UnitOfWork
 from .calls import (
     InferenceCall,
     InferenceStatus,
+    abandon_call,
     attach_provider_request,
     complete_call,
     fail_call,
@@ -193,7 +194,39 @@ async def mark_inference_unknown(
     )
 
 
+async def abandon_unfinished_inference_calls(
+    job_id: UUID,
+    *,
+    repository: InferenceCallRepository,
+    publish_usage: UsagePublisher,
+    uow: UnitOfWork,
+) -> tuple[InferenceCall, ...]:
+    """Закрывает незавершённые вызовы задачи, перешедшей в FAILED или CANCELLED.
+
+    Вызывать только после остановки всех inference activities задачи.
+    """
+
+    now = datetime.now(UTC)
+    abandoned: list[InferenceCall] = []
+
+    for call in await repository.list_by_job(job_id):
+        updated = abandon_call(call, now=now)
+        if updated == call:
+            continue
+
+        if not await repository.update_versioned(updated, expected_revision=call.revision):
+            raise InferenceRevisionConflictError(call.id, call.revision)
+
+        await publish_usage(build_inference_usage_updated_event_from_call(updated))
+        abandoned.append(updated)
+
+    await uow.commit()
+
+    return tuple(abandoned)
+
+
 __all__ = [
+    "abandon_unfinished_inference_calls",
     "complete_inference_call",
     "fail_inference_call",
     "mark_inference_unknown",

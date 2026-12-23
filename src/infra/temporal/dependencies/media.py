@@ -12,7 +12,7 @@ from src.application.assets import AssetRepository
 from src.application.deletion import DeletionConfig
 from src.application.security import SecurityPolicyConfig
 from src.application.uploads import ExpirationConfig, UploadSessionRepository
-from src.infra.clamav import ClamAvClient, ClamAvConfig
+from src.infra.antivirus.clamav import ClamAvClient, ClamAvConfig
 from src.infra.database.connection import create_database
 from src.infra.database.repositories import SqlAlchemyAssetRepository, SqlAlchemyUploadSessionRepository
 from src.infra.outbox import OUTBOX_CHANNEL

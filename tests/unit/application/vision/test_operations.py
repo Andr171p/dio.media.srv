@@ -19,7 +19,7 @@ from src.application.vision.prompts import DEFAULT_VISION_PROMPT, VISION_PROMPT_
 from src.application.vision.types import VisionMode
 from src.domain.assets import Asset
 from src.domain.processing import JsonObject, ProcessingJob
-from src.infra.aitunnel.config import AiTunnelConfig
+from src.infra.providers.aitunnel import AiTunnelConfig
 from src.infra.temporal.config import VisionWorkerConfig
 from tests.support.factories.assets import build_file_meta, build_ready_asset
 from tests.support.factories.auth import build_auth_user

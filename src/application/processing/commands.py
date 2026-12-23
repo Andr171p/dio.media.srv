@@ -10,7 +10,7 @@ from ddf.application.utils import get_or_raise_not_found
 from src.application.assets import AssetRepository, read_scoped_asset
 from src.application.auth import Auth
 from src.domain.assets import Asset, AssetOrigin, AssetRef, AssetScope, AssetStatus
-from src.domain.processing import ProcessingFailure, ProcessingJob, ProcessingStatus, logic
+from src.domain.processing import JsonObject, ProcessingFailure, ProcessingJob, ProcessingStatus, logic
 from src.infra.observability import media_metrics
 
 from .config import ProcessingConfig
@@ -105,7 +105,7 @@ async def create_processing_job(
 
     scoped_asset = await read_scoped_asset(auth, asset_id, scope, asset_repository=asset_repository)
 
-    asset = await get_or_raise_not_found(asset_repository.read_for_update, asset_id, Asset)
+    asset = await get_or_raise_not_found(asset_repository.read_for_share, asset_id, Asset)
 
     if asset.scope != scoped_asset.scope:
         raise ProcessingSourceUnavailableError(asset.id)
@@ -212,7 +212,7 @@ async def start_processing_job(
     if job.status.is_terminal or job.status == ProcessingStatus.CANCELLING:
         return job
 
-    asset = await asset_repository.read_for_update(job.asset_id)
+    asset = await asset_repository.read_for_share(job.asset_id)
 
     # Заново получаем актуальный Job под блокировкой.
     job = await get_or_raise_not_found(job_repository.read_for_update, job_id, ProcessingJob)
@@ -237,7 +237,7 @@ async def start_processing_job(
 
 async def complete_processing_job(
     job_id: UUID,
-    result: ProcessingResult,
+    result: ProcessingResult | JsonObject,
     artifacts: tuple[AssetRef, ...],
     *,
     asset_repository: AssetRepository,
@@ -247,17 +247,19 @@ async def complete_processing_job(
 ) -> ProcessingJob:
     """Успешно завершает обработку."""
 
+    payload: JsonObject = deepcopy(result) if isinstance(result, dict) else result.model_dump(mode="json")
+
     job = await get_or_raise_not_found(job_repository.read, job_id, ProcessingJob)
 
     if job.status == ProcessingStatus.SUCCEEDED:
-        job.complete(result=result.model_dump(mode="json"), artifacts=artifacts, now=datetime.now(UTC))
+        job.complete(result=payload, artifacts=artifacts, now=datetime.now(UTC))
         return job
 
-    if (source := await asset_repository.read_for_update(job.asset_id)) is None or source.status != AssetStatus.READY:
+    if (source := await asset_repository.read_for_share(job.asset_id)) is None or source.status != AssetStatus.READY:
         raise ProcessingSourceUnavailableError(job.asset_id)
 
     for artifact in artifacts:
-        asset = await asset_repository.read_for_update(artifact.id)
+        asset = await asset_repository.read_for_share(artifact.id)
 
         if asset is None or asset.scope != job.scope or asset.status != AssetStatus.READY:
             raise ProcessingArtifactUnavailableError()
@@ -265,7 +267,7 @@ async def complete_processing_job(
         if asset.origin != AssetOrigin.GENERATED or asset.generated_by_job_id != job.id:
             raise ProcessingArtifactUnavailableError()
 
-    changed = job.complete(result=result.model_dump(mode="json"), artifacts=artifacts, now=datetime.now(UTC))
+    changed = job.complete(result=payload, artifacts=artifacts, now=datetime.now(UTC))
     if changed:
         await job_repository.update(job)
         await save_events_to_outbox(outbox, job)

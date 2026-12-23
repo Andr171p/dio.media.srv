@@ -11,10 +11,10 @@ import pytest
 from pydantic import SecretStr
 from uvicorn import Config
 
-from src.application.imaging.dtos import PreparedImage
+from src.application.images.dtos import PreparedImage
 from src.application.inference.provider_errors import ProviderError, ProviderErrorType
-from src.infra.yandex_cloud.ocr.config import YandexOcrConfig
-from src.infra.yandex_cloud.ocr.sync import YandexOcrRecognizer
+from src.infra.providers.yandex_cloud.ocr.config import YandexOcrConfig
+from src.infra.providers.yandex_cloud.ocr.sync import YandexOcrRecognizer
 from tests.support.provider_simulator.app import app
 from tests.support.provider_simulator.scenarios import ProviderScenario
 from tests.support.provider_simulator.state import STATE

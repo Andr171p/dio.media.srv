@@ -9,6 +9,7 @@ import pytest
 
 from src.application.vision.dtos import VisionResult
 from tests.e2e.harness.stack import ManagedStack
+from tests.e2e.helpers import inference_calls
 from tests.support.clients.eventually import eventually
 from tests.support.clients.media import MediaClient
 from tests.support.clients.simulator import SimulatorAdmin
@@ -97,6 +98,9 @@ async def test_invalid_model_output_fails_without_artifact_or_paid_retry(
     assert failed["failureCode"]
     assert not failed["artifacts"]
     assert await vision_simulator.submission_count() == 1
+    (call,) = await inference_calls(UUID(str(job["id"])))
+    assert (call["status"], call["failure_code"]) == ("failed", "abandoned")
+    assert call["finished_at"] is not None
 
 
 async def test_cancel_during_inference_prevents_publication(
@@ -121,6 +125,8 @@ async def test_cancel_during_inference_prevents_publication(
     assert cancelled["status"] == "cancelled"
     assert not cancelled["artifacts"]
     assert await vision_simulator.submission_count() == 1
+    calls = await inference_calls(UUID(str(job["id"])))
+    assert all(call["status"] in {"succeeded", "failed"} and call["finished_at"] for call in calls), calls
 
 
 @pytest.mark.security

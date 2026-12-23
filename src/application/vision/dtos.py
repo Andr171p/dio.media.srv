@@ -1,8 +1,11 @@
 from typing import Annotated
 
+from dataclasses import dataclass
+
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from src.application.inference import ModelRef
+from src.application.images.dtos import ImageSource
+from src.application.inference import InferenceTarget, ModelRef
 from src.application.processing.dtos import ProcessingResult, ProcessingSpec
 
 from .types import ImageKind, VisionMode
@@ -54,4 +57,42 @@ class VisionResult(ProcessingResult):
     limitations: tuple[Limitation, ...] = Field(
         max_length=8,
         description="Что невозможно достоверно определить по изображению",
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class VisionTask:
+    target: InferenceTarget
+    source: ImageSource
+
+    language: str
+
+    prompt_version: str
+    prompt: str
+
+    max_output_tokens: int
+    max_image_side: int
+
+    def __post_init__(self) -> None:
+        if self.target.source_key != self.source.ref.key:
+            raise ValueError("Vision target source_key does not match ImageSource ref.key")
+
+
+def build_vision_task(
+    target: InferenceTarget,
+    source: ImageSource,
+    spec: VisionSpec,
+    execution: VisionExecution,
+) -> VisionTask:
+    if target.model != execution.model:
+        raise ValueError("Vision target model does not match fixed VisionExecution")
+
+    return VisionTask(
+        target=target,
+        source=source,
+        language=spec.language,
+        prompt_version=execution.prompt_version,
+        prompt=execution.prompt,
+        max_output_tokens=execution.max_output_tokens,
+        max_image_side=execution.max_image_side,
     )

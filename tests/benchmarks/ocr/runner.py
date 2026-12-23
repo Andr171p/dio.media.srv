@@ -43,7 +43,7 @@ def _load_manifest() -> list[dict]:
 
 
 def _prepared_from_png(path: Path):
-    from src.application.imaging.dtos import PreparedImage
+    from src.application.images.dtos import PreparedImage
 
     content = path.read_bytes()
     # Prefer Pillow for portable decode in benchmark harness.
@@ -57,7 +57,7 @@ def _prepared_from_png(path: Path):
 
 
 async def _run_rapidocr(samples: list[dict]) -> list[SampleMetrics]:
-    from src.infra.ocr.rapidocr import RapidOcrConfig, RapidOcrRecognizer
+    from src.infra.providers.rapidocr import RapidOcrConfig, RapidOcrRecognizer
 
     config = RapidOcrConfig()
     if not config.detection_model_path.is_file():
@@ -106,10 +106,8 @@ async def _run_rapidocr(samples: list[dict]) -> list[SampleMetrics]:
 
 
 async def _run_yandex(samples: list[dict]) -> list[SampleMetrics]:
-    from pydantic import SecretStr
-
-    from src.infra.yandex_cloud.ocr.config import YandexOcrConfig
-    from src.infra.yandex_cloud.ocr.sync import YandexOcrRecognizer
+    from src.infra.providers.yandex_cloud.ocr.config import YandexOcrConfig
+    from src.infra.providers.yandex_cloud.ocr.sync import YandexOcrRecognizer
 
     if not os.getenv("YANDEX_OCR_API_KEY"):
         raise RuntimeError("YANDEX_OCR_API_KEY required for yandex_cloud benchmark")
@@ -121,7 +119,7 @@ async def _run_yandex(samples: list[dict]) -> list[SampleMetrics]:
         gt = json.loads((DATASET / sample["ground_truth"]).read_text(encoding="utf-8"))
         image = _prepared_from_png(DATASET / sample["image"])
         # Yandex sync recognizer expects prepared PNG/JPEG content.
-        from src.application.imaging.dtos import PreparedImage
+        from src.application.images.dtos import PreparedImage
 
         if image.mime_type not in {"image/png", "image/jpeg"}:
             image = PreparedImage(content=image.content, mime_type="image/png", width=image.width, height=image.height)

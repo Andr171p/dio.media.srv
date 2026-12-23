@@ -1,6 +1,3 @@
-from typing import TYPE_CHECKING, Protocol
-
-from collections.abc import Callable
 from uuid import UUID
 
 from ddf.application.utils import get_or_raise_not_found
@@ -11,31 +8,19 @@ from src.application.processing.exceptions import ProcessingSourceUnavailableErr
 from src.domain.assets import PRIMARY_STORAGE_ID, Asset, BlobRef
 from src.domain.processing import ProcessingJob
 from src.infra.temporal.dependencies.inference import inference_repository
+from src.infra.temporal.dependencies.processing import ProcessingDeps
 from src.infra.temporal.dependencies.session import SessionFactory
-
-if TYPE_CHECKING:
-    from src.infra.temporal.dependencies.processing import ProcessingDeps
-
-
-class _HasProcessingDeps(Protocol):
-    @property
-    def processing(self) -> "ProcessingDeps": ...
-
-
-type DepsGetter = Callable[[], _HasProcessingDeps]
 
 
 async def load_job(
     job_id: UUID,
     *,
-    get_deps: DepsGetter,
+    deps: ProcessingDeps,
     session_factory: SessionFactory,
     expected_operation: str | None = None,
 ) -> ProcessingJob:
-    deps = get_deps()
-
     async with session_factory() as session:
-        job = await get_or_raise_not_found(deps.processing.job_repository(session).read, job_id, ProcessingJob)
+        job = await get_or_raise_not_found(deps.job_repository(session).read, job_id, ProcessingJob)
 
     if expected_operation is not None and job.operation != expected_operation:
         raise ApplicationError("Unexpected processing operation", type="InvalidProcessingOperation", non_retryable=True)
@@ -43,11 +28,9 @@ async def load_job(
     return job
 
 
-async def load_source_blob(job: ProcessingJob, *, get_deps: DepsGetter, session_factory: SessionFactory) -> BlobRef:
-    deps = get_deps()
-
+async def load_source_blob(job: ProcessingJob, *, deps: ProcessingDeps, session_factory: SessionFactory) -> BlobRef:
     async with session_factory() as session:
-        asset = await get_or_raise_not_found(deps.processing.asset_repository(session).read, job.asset_id, Asset)
+        asset = await get_or_raise_not_found(deps.asset_repository(session).read, job.asset_id, Asset)
 
     if not asset.is_ready or asset.scope != job.scope or asset.blob is None:
         raise ProcessingSourceUnavailableError(asset.id)

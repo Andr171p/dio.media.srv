@@ -9,7 +9,7 @@ from uuid import uuid4
 
 import pytest
 
-from src.application.imaging.dtos import PreparedImage
+from src.application.images.dtos import PreparedImage
 from src.application.inference import ModelRef
 from src.application.inference.calls import InferenceStatus
 from src.application.ocr.commands import recognize_image

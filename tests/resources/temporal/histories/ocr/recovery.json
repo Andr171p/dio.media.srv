@@ -2,14 +2,14 @@
   "events": [
     {
       "eventId": "1",
-      "eventTime": "2026-12-13T08:31:58.709Z",
+      "eventTime": "2026-12-21T18:21:38.357Z",
       "eventType": "EVENT_TYPE_WORKFLOW_EXECUTION_STARTED",
       "workflowExecutionStartedEventAttributes": {
         "workflowType": {
           "name": "media.processing.ocr"
         },
         "taskQueue": {
-          "name": "media.ocr.local"
+          "name": "media.processing"
         },
         "input": {
           "payloads": [
@@ -17,16 +17,16 @@
               "metadata": {
                 "encoding": "anNvbi9wbGFpbg=="
               },
-              "data": "IjA4M2I0ZjNlLTlkMTUtNGRhMC1iNGY4LTFlMDQ0YjNjYzI5MSI="
+              "data": "IjBlZWNjZjE4LTRhY2EtNGM2ZC1iMTQxLTBjMmZhZGVjMGJjMCI="
             }
           ]
         },
         "workflowExecutionTimeout": "315360000s",
         "workflowRunTimeout": "315360000s",
         "workflowTaskTimeout": "10s",
-        "originalExecutionRunId": "07b4f4b6-59a7-4b65-a20e-da0a4fbda555",
-        "identity": "24316@Andrey",
-        "firstExecutionRunId": "07b4f4b6-59a7-4b65-a20e-da0a4fbda555",
+        "originalExecutionRunId": "d42e8586-1ccc-44a7-aecd-9deb46bdfb13",
+        "identity": "10884@Andrey",
+        "firstExecutionRunId": "d42e8586-1ccc-44a7-aecd-9deb46bdfb13",
         "attempt": 1,
         "firstWorkflowTaskBackoff": "0s",
         "priority": {}
@@ -34,11 +34,11 @@
     },
     {
       "eventId": "2",
-      "eventTime": "2026-12-13T08:31:58.709Z",
+      "eventTime": "2026-12-21T18:21:38.357Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_SCHEDULED",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "media.ocr.local"
+          "name": "media.processing"
         },
         "startToCloseTimeout": "10s",
         "attempt": 1
@@ -46,28 +46,28 @@
     },
     {
       "eventId": "3",
-      "eventTime": "2026-12-13T08:31:58.709Z",
+      "eventTime": "2026-12-21T18:21:38.357Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_STARTED",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "2",
-        "identity": "24316@Andrey",
-        "historySizeBytes": "297"
+        "identity": "10884@Andrey",
+        "historySizeBytes": "299"
       }
     },
     {
       "eventId": "4",
-      "eventTime": "2026-12-13T08:31:58.737Z",
+      "eventTime": "2026-12-21T18:21:38.383Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_COMPLETED",
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "2",
-        "identity": "24316@Andrey",
-        "binaryChecksum": "22a85af31680ca767ff291cabc525784",
+        "identity": "10884@Andrey",
+        "binaryChecksum": "e89949dc14b42ab3cb81d16a353aa608",
         "sdkMetadata": {
           "coreUsedFlags": [
-            3,
             4,
-            1,
-            2
+            2,
+            3,
+            1
           ],
           "sdkName": "temporal-python",
           "sdkVersion": "1.37.0"
@@ -77,7 +77,7 @@
     },
     {
       "eventId": "5",
-      "eventTime": "2026-12-13T08:31:58.737Z",
+      "eventTime": "2026-12-21T18:21:38.383Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_SCHEDULED",
       "activityTaskScheduledEventAttributes": {
         "activityId": "1",
@@ -95,7 +95,7 @@
               "metadata": {
                 "encoding": "anNvbi9wbGFpbg=="
               },
-              "data": "IjA4M2I0ZjNlLTlkMTUtNGRhMC1iNGY4LTFlMDQ0YjNjYzI5MSI="
+              "data": "IjBlZWNjZjE4LTRhY2EtNGM2ZC1iMTQxLTBjMmZhZGVjMGJjMCI="
             }
           ]
         },
@@ -115,17 +115,17 @@
     },
     {
       "eventId": "6",
-      "eventTime": "2026-12-13T08:31:58.737Z",
+      "eventTime": "2026-12-21T18:21:38.383Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_STARTED",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "5",
-        "identity": "24316@Andrey",
+        "identity": "10884@Andrey",
         "attempt": 1
       }
     },
     {
       "eventId": "7",
-      "eventTime": "2026-12-13T08:31:58.740Z",
+      "eventTime": "2026-12-21T18:21:38.387Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_COMPLETED",
       "activityTaskCompletedEventAttributes": {
         "result": {
@@ -140,16 +140,16 @@
         },
         "scheduledEventId": "5",
         "startedEventId": "6",
-        "identity": "24316@Andrey"
+        "identity": "10884@Andrey"
       }
     },
     {
       "eventId": "8",
-      "eventTime": "2026-12-13T08:31:58.740Z",
+      "eventTime": "2026-12-21T18:21:38.387Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_SCHEDULED",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "media.ocr.local"
+          "name": "media.processing"
         },
         "startToCloseTimeout": "10s",
         "attempt": 1
@@ -157,29 +157,29 @@
     },
     {
       "eventId": "9",
-      "eventTime": "2026-12-13T08:31:58.740Z",
+      "eventTime": "2026-12-21T18:21:38.387Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_STARTED",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "8",
-        "identity": "24316@Andrey",
-        "historySizeBytes": "788"
+        "identity": "10884@Andrey",
+        "historySizeBytes": "791"
       }
     },
     {
       "eventId": "10",
-      "eventTime": "2026-12-13T08:31:58.744Z",
+      "eventTime": "2026-12-21T18:21:38.390Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_COMPLETED",
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "8",
-        "identity": "24316@Andrey",
-        "binaryChecksum": "22a85af31680ca767ff291cabc525784",
+        "identity": "10884@Andrey",
+        "binaryChecksum": "e89949dc14b42ab3cb81d16a353aa608",
         "sdkMetadata": {},
         "meteringMetadata": {}
       }
     },
     {
       "eventId": "11",
-      "eventTime": "2026-12-13T08:31:58.744Z",
+      "eventTime": "2026-12-21T18:21:38.390Z",
       "eventType": "EVENT_TYPE_WORKFLOW_EXECUTION_COMPLETED",
       "workflowExecutionCompletedEventAttributes": {
         "result": {

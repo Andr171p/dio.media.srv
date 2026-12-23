@@ -14,8 +14,7 @@ from src.application.inference.provider_errors import ProviderError
 from src.application.vision.config import VisionConfig, VisionProfile
 from src.application.vision.dtos import VisionExecution
 from src.application.vision.prompts import DEFAULT_VISION_PROMPT, VISION_PROMPT_VERSION, resolve_system_prompt
-from src.infra.aitunnel.config import AiTunnelConfig
-from src.infra.aitunnel.vision import AiTunnelImageAnalyzer
+from src.infra.providers.aitunnel import AiTunnelConfig, AiTunnelImageAnalyzer
 from tests.benchmarks.vision.dataset import DATASET, Sample, Task, load_dataset
 from tests.benchmarks.vision.metrics import Review, summarize
 
@@ -83,7 +82,7 @@ async def _run(profiles: dict[str, VisionProfile], samples: tuple[Sample, ...], 
     if any(profile.model.provider != "aitunnel" for profile in profiles.values()):
         raise SystemExit("The Vision benchmark currently supports AI Tunnel profiles")
 
-    from src.infra.imaging.vips import PyVipsConfig, PyVipsImagePreparer
+    from src.infra.images.preparation.vips import PyVipsConfig, PyVipsImagePreparer
 
     analyzer = AiTunnelImageAnalyzer(config)
     preparer = PyVipsImagePreparer(PyVipsConfig())

@@ -132,12 +132,31 @@ def _validate_segment(segment: TranscriptSegment, *, duration_ms: int) -> None:
             raise ValueError("Invalid word interval")
 
 
+def _apply_global_offset(segment: TranscriptSegment, offset_ms: int) -> TranscriptSegment:
+    if offset_ms == 0:
+        return segment
+
+    return segment.model_copy(
+        update={
+            "started_ms": _shift_timestamp(segment.started_ms, offset_ms),
+            "ended_ms": _shift_timestamp(segment.ended_ms, offset_ms),
+            "words": (
+                tuple(_shift_word(word, offset_ms) for word in segment.words) if segment.words is not None else None
+            ),
+        },
+    )
+
+
 def merge_chunk_transcripts(  # noqa: C901
     transcripts: Sequence[tuple[AudioChunk, Transcript]],
     *,
     spec: TranscriptionSpec,
     duration_ms: int,
+    offset_ms: int = 0,
 ) -> Transcript:
+    if offset_ms < 0:
+        raise ValueError("Audio offset cannot be negative")
+
     ordered = sorted(transcripts, key=lambda item: item[0].index)
 
     validate_chunks([chunk for chunk, _ in ordered], duration_ms)
@@ -176,7 +195,7 @@ def merge_chunk_transcripts(  # noqa: C901
             if not spec.diarization and shifted.speaker is not None:
                 shifted = shifted.model_copy(update={"speaker": None})
 
-            segments.append(shifted)
+            segments.append(_apply_global_offset(shifted, offset_ms))
 
     language = min(languages, key=lambda code: (-languages[code], code)) if languages else spec.language
 

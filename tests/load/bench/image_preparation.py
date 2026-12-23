@@ -37,8 +37,8 @@ if str(ROOT) not in sys.path:
 import psutil
 from PIL import Image, ImageDraw
 
-from src.infra.imaging.pillow import PillowConfig, PillowImagePreparer
-from src.infra.imaging.vips import PyVipsConfig, PyVipsImagePreparer
+from src.infra.images.preparation.pillow import PillowConfig, PillowImagePreparer
+from src.infra.images.preparation.vips import PyVipsConfig, PyVipsImagePreparer
 
 PrepareFn = Callable[[bytes], Awaitable[object]]
 

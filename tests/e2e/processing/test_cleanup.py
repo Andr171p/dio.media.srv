@@ -6,11 +6,9 @@ from http import HTTPStatus
 from uuid import UUID
 
 import pytest
-from ddf.infra.s3 import S3Client, S3Config
 
-from src.application.processing.workspace import processing_workspace_prefix
 from tests.e2e.audio import build_pcm_wav
-from tests.e2e.harness.env import apply_e2e_env
+from tests.e2e.helpers import workspace_object_count
 from tests.integration.helpers import response_error_code
 from tests.support.clients.eventually import eventually
 from tests.support.clients.media import MediaClient
@@ -18,16 +16,6 @@ from tests.support.clients.simulator import SimulatorAdmin
 from tests.support.provider_simulator.scenarios import LatencyProfile, ProviderScenario
 
 pytestmark = [pytest.mark.e2e, pytest.mark.slow]
-
-
-async def _workspace_object_count(job_id: UUID) -> int:
-    apply_e2e_env()
-    storage = S3Client(S3Config())  # type: ignore[call-arg]
-    prefix = processing_workspace_prefix(job_id)
-    count = 0
-    async for _item in storage.list_object_versions(prefix=prefix):
-        count += 1
-    return count
 
 
 @pytest.mark.asyncio
@@ -103,7 +91,7 @@ async def test_cleanup_after_error_no_unbounded_temp_growth(
 
     job_id = UUID(str(job["id"]))
     await eventually(
-        lambda: _workspace_object_count(job_id),
+        lambda: workspace_object_count(job_id),
         lambda count: count == 0,
         timeout=60.0,
     )

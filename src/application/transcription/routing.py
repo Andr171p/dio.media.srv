@@ -1,10 +1,12 @@
+from uuid import UUID
+
 from pydantic import BaseModel, ConfigDict, Field
 
-from src.application.audio.config import AudioChunkingConfig, audio_chunking_config
-from src.application.inference.dtos import ModelRef
+from src.application.audio.config import AudioChunkingConfig
+from src.application.inference.dtos import InferenceTarget, ModelRef
 
 from .config import TranscriptionConfig
-from .dtos import TranscriptionSpec
+from .dtos import RecognitionTarget, RecognitionTask, TranscriptionSpec
 from .exceptions import UnsupportedTranscriptionConfigurationError
 from .types import RecognitionMode, TranscriptionProfile
 
@@ -27,13 +29,19 @@ def resolve_transcription_route(spec: TranscriptionSpec, config: TranscriptionCo
             if spec.diarization:
                 raise UnsupportedTranscriptionConfigurationError("Fast profile does not support diarization")
 
-            return TranscriptionRoute(model=config.fast_model, mode=RecognitionMode.DIRECT)
+            # DIRECT-провайдеры ограничивают размер файла (whisper: 25 MB ≈ 13 мин WAV 16 кГц моно).
+            # Без overlap склейка не требует word timestamps, которые есть не у всех fast-моделей.
+            return TranscriptionRoute(
+                model=config.fast_model,
+                mode=RecognitionMode.DIRECT,
+                chunking=config.chunking.model_copy(update={"overlap_ms": 0}),
+            )
 
         case TranscriptionProfile.ACCURATE:
             return TranscriptionRoute(
                 model=config.accurate_model,
                 mode=RecognitionMode.ASYNC,
-                chunking=audio_chunking_config,
+                chunking=config.chunking,
             )
 
     raise UnsupportedTranscriptionConfigurationError(f"Unsupported profile: {spec.profile}")
@@ -44,4 +52,28 @@ def build_recognition_spec(spec: TranscriptionSpec, route: TranscriptionRoute) -
     return spec.model_copy(update={"word_timestamps": spec.word_timestamps or needs_word_timestamps})
 
 
-__all__ = ["TranscriptionRoute", "build_recognition_spec", "resolve_transcription_route"]
+def build_recognition_task(
+    *,
+    job_id: UUID,
+    step: str,
+    chunk_target: RecognitionTarget,
+    spec: TranscriptionSpec,
+    route: TranscriptionRoute,
+    attempt: int = 1,
+    max_source_bytes: int | None = None,
+) -> RecognitionTask:
+    return RecognitionTask(
+        target=InferenceTarget(
+            job_id=job_id,
+            step=step,
+            model=route.model,
+            source_key=chunk_target.object_key,
+            attempt=attempt,
+        ),
+        chunk_target=chunk_target,
+        spec=build_recognition_spec(spec, route),
+        max_source_bytes=max_source_bytes,
+    )
+
+
+__all__ = ["TranscriptionRoute", "build_recognition_spec", "build_recognition_task", "resolve_transcription_route"]

@@ -7,17 +7,23 @@ from src.api.exception_handlers import register_exception_handlers
 from src.api.lifespan import lifespan
 from src.api.routers import router
 
-app = FastAPI(title="DIOS Media", lifespan=lifespan)
 
-observability_config = ObservabilityConfig()
-app.state.observability = configure_observability(observability_config)
+def create_app(*, observability_config: ObservabilityConfig | None = None) -> FastAPI:
+    application = FastAPI(title="DIOS Media", lifespan=lifespan)
 
-register_exception_handlers(app)
-app.add_middleware(RequestLoggingMiddleware)
+    resolved_observability = observability_config or ObservabilityConfig()
+    application.state.observability = configure_observability(resolved_observability)
 
-app.include_router(health.router)
-app.include_router(router)
+    register_exception_handlers(application)
+    application.add_middleware(RequestLoggingMiddleware)
 
-instrument_fastapi(app, runtime=app.state.observability)
+    application.include_router(health.router)
+    application.include_router(router)
 
-__all__ = ["app"]
+    instrument_fastapi(application, runtime=application.state.observability)
+    return application
+
+
+app = create_app()
+
+__all__ = ["app", "create_app"]

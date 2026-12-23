@@ -85,6 +85,26 @@ async def test_handle_submission_error_fails_on_operation_failed() -> None:
 
 @pytest.mark.unit
 @pytest.mark.asyncio
+async def test_handle_submission_error_fails_on_unavailable_rate_limit() -> None:
+    scope, repository, _, _ = make_inference_scope()
+    call = _call()
+    repository.seed(call)
+
+    await handle_submission_error(
+        call,
+        ProviderError(MODEL.provider, ProviderErrorType.UNAVAILABLE, code="rate_limited"),
+        direct=True,
+        scope=scope,
+    )
+
+    stored = await repository.get(call.id)
+    assert stored is not None
+    assert stored.status is InferenceStatus.FAILED
+    assert stored.failure_code == "rate_limited"
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
 async def test_handle_operation_error_ignores_non_failed_types() -> None:
     scope, repository, _, _ = make_inference_scope()
     call = _call()

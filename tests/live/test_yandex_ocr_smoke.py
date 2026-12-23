@@ -37,9 +37,9 @@ async def test_yandex_ocr_live_smoke_reads_identifier() -> None:
     if not os.getenv("YANDEX_OCR_API_KEY") or not os.getenv("YANDEX_OCR_FOLDER_ID"):
         pytest.skip("YANDEX_OCR_API_KEY and YANDEX_OCR_FOLDER_ID required")
 
-    from src.application.imaging.dtos import PreparedImage
-    from src.infra.yandex_cloud.ocr.config import YandexOcrConfig
-    from src.infra.yandex_cloud.ocr.sync import YandexOcrRecognizer
+    from src.application.images.dtos import PreparedImage
+    from src.infra.providers.yandex_cloud.ocr.config import YandexOcrConfig
+    from src.infra.providers.yandex_cloud.ocr.sync import YandexOcrRecognizer
 
     content, width, height = _png()
     image = PreparedImage(content=content, mime_type="image/png", width=width, height=height)
@@ -68,10 +68,10 @@ async def test_yandex_ocr_live_rotation_contract() -> None:
     if not os.getenv("YANDEX_OCR_API_KEY") or not os.getenv("YANDEX_OCR_FOLDER_ID"):
         pytest.skip("YANDEX_OCR_API_KEY and YANDEX_OCR_FOLDER_ID required")
 
-    from src.application.imaging.dtos import PreparedImage
+    from src.application.images.dtos import PreparedImage
     from src.application.inference.provider_errors import ProviderError
-    from src.infra.yandex_cloud.ocr.config import YandexOcrConfig
-    from src.infra.yandex_cloud.ocr.sync import YandexOcrRecognizer
+    from src.infra.providers.yandex_cloud.ocr.config import YandexOcrConfig
+    from src.infra.providers.yandex_cloud.ocr.sync import YandexOcrRecognizer
 
     content, width, height = _png(text="ROTATE-CHECK-42", rotate=90)
     image = PreparedImage(content=content, mime_type="image/png", width=width, height=height)

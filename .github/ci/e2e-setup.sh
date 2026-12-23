@@ -5,7 +5,7 @@ set -eu
 cp .env.example .env
 mkdir -p ci-reports
 sudo apt-get update
-sudo apt-get install -y libvips42t64
+sudo apt-get install -y ffmpeg libvips42t64
 
 # Silero VAD ONNX for transcription worker (committed fixture; fetch if missing).
 VAD_MODEL="tests/resources/models/silero_vad.onnx"

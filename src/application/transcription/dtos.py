@@ -6,7 +6,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field, NonNegativeInt
 
 from src.application.audio import AudioChunk
-from src.application.inference import StoredInferenceResponse
+from src.application.inference import InferenceTarget, StoredInferenceResponse
 from src.application.processing.dtos import ProcessingResult, ProcessingSpec
 
 from .types import RecognitionMode, TranscriptionProfile
@@ -129,3 +129,17 @@ class PreparedRecognition:
     mode: RecognitionMode
     duration_ms: int
     targets: tuple[RecognitionTarget, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class RecognitionTask:
+    """Входные данные для переиспользуемой операции распознавания аудио."""
+
+    target: InferenceTarget
+    chunk_target: RecognitionTarget
+    spec: TranscriptionSpec
+    max_source_bytes: int | None = None
+
+    def __post_init__(self) -> None:
+        if self.target.source_key != self.chunk_target.object_key:
+            raise ValueError("ASR InferenceTarget source_key does not match RecognitionTarget object_key")

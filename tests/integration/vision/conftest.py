@@ -12,8 +12,7 @@ from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.application.vision.config import VisionConfig
-from src.infra.aitunnel.config import AiTunnelConfig
-from src.infra.aitunnel.vision import AiTunnelImageAnalyzer
+from src.infra.providers.aitunnel import AiTunnelConfig, AiTunnelImageAnalyzer
 from tests.integration.vision.harness import VisionHarness
 from tests.support.clients.eventually import eventually
 from tests.support.clients.simulator import SimulatorAdmin

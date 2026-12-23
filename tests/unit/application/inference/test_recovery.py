@@ -142,10 +142,6 @@ async def test_checkpoint_too_large_is_rejected() -> None:
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-@pytest.mark.xfail(
-    strict=True,
-    reason="InferenceEnvelopeStore.read catches all exceptions; only object absence should yield None",
-)
 async def test_s3_read_timeout_does_not_return_none() -> None:
     storage = FakeObjectStorage()
     storage.objects["k"] = b"{}"

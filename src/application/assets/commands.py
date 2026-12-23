@@ -127,8 +127,7 @@ async def create_generated_asset(
         ProcessingJob,
     )
 
-    # Единый порядок блокировок: source -> job -> generated.
-    source = await get_or_raise_not_found(asset_repository.read_for_update, snapshot.asset_id, Asset)
+    source = await get_or_raise_not_found(asset_repository.read_for_share, snapshot.asset_id, Asset)
 
     job = await get_or_raise_not_found(job_repository.read_for_update, job_id, ProcessingJob)
 

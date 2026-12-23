@@ -1,151 +1,65 @@
-"""Vision workflow: analyze -> finalize -> stage -> scan -> publish -> purge."""
+"""Vision processing workflow."""
 
-import asyncio
 from datetime import timedelta
-from functools import partial
 from uuid import UUID
 
 from temporalio import workflow
-from temporalio.exceptions import ActivityError, ApplicationError, is_cancelled_exception
+from temporalio.exceptions import ApplicationError
 
 with workflow.unsafe.imports_passed_through():
-    from src.application.ingestion.dtos import ScanTarget
-    from src.domain.processing import ProcessingStatus
-    from src.infra.temporal.contracts import ApplySecurityReportInput, ScanOutcome
+    from src.domain.processing.types import JsonObject
+    from src.infra.temporal.contracts import ArtifactStageSpec, FinalizeInferenceInput, VisionBatch
     from src.infra.temporal.names import ActivityName, WorkflowName
-    from src.infra.temporal.policies import (
-        DEFAULT_RETRY_POLICY,
-        PERSISTENCE_RETRY,
-        SECURITY_RETRY,
-        STORAGE_RETRY,
-        VISION_RETRY_POLICY,
-    )
-    from src.infra.temporal.queues import CORE_QUEUE, SECURITY_QUEUE, VISION_TASK_QUEUE
+    from src.infra.temporal.policies import DEFAULT_RETRY_POLICY, VISION_RETRY_POLICY
+    from src.infra.temporal.queues import PROCESSING_TASK_QUEUE, VISION_TASK_QUEUE
 
-    from .processing import cancel_processing, confirm_processing_cancellation, fail_processing, start_processing
-
-WAIT_CANCELLATION = workflow.ActivityCancellationType.WAIT_CANCELLATION_COMPLETED
-
-_execute_vision_step = partial(
-    workflow.execute_activity,
-    task_queue=VISION_TASK_QUEUE,
-    start_to_close_timeout=timedelta(minutes=3),
-    schedule_to_close_timeout=timedelta(minutes=10),
-    heartbeat_timeout=timedelta(seconds=30),
-    cancellation_type=WAIT_CANCELLATION,
-    retry_policy=DEFAULT_RETRY_POLICY,
-)
-
-
-async def _ensure_asset_ready(asset_id: UUID) -> None:
-    target = await workflow.execute_activity(
-        ActivityName.RESOLVE_SCAN_TARGET,
-        asset_id,
-        result_type=ScanTarget | None,  # type: ignore[arg-type]
-        task_queue=CORE_QUEUE,
-        start_to_close_timeout=timedelta(seconds=30),
-        schedule_to_close_timeout=timedelta(minutes=5),
-        retry_policy=PERSISTENCE_RETRY,
-    )
-    if target is None:
-        return
-
-    scanned = await workflow.execute_activity(
-        ActivityName.SCAN_ASSET,
-        target,
-        result_type=ScanOutcome,
-        task_queue=SECURITY_QUEUE,
-        start_to_close_timeout=timedelta(minutes=10),
-        schedule_to_close_timeout=timedelta(hours=1),
-        heartbeat_timeout=timedelta(seconds=30),
-        cancellation_type=WAIT_CANCELLATION,
-        retry_policy=SECURITY_RETRY,
-    )
-    if scanned.report is None:
-        return
-
-    await workflow.execute_activity(
-        ActivityName.APPLY_SECURITY_REPORT,
-        ApplySecurityReportInput(asset_id=asset_id, report=scanned.report),
-        task_queue=CORE_QUEUE,
-        start_to_close_timeout=timedelta(seconds=30),
-        schedule_to_close_timeout=timedelta(minutes=5),
-        retry_policy=PERSISTENCE_RETRY,
-    )
-
-
-async def _purge_workspace(job_id: UUID) -> None:
-    try:
-        await _execute_vision_step(
-            ActivityName.PURGE_PROCESSING_WORKSPACE,
-            job_id,
-            start_to_close_timeout=timedelta(minutes=5),
-            schedule_to_close_timeout=timedelta(minutes=15),
-            retry_policy=STORAGE_RETRY,
-        )
-    except ActivityError:
-        workflow.logger.warning("Processing workspace purge failed for job %s", job_id)
-
-
-def _failure_code(error: BaseException) -> str:
-    if isinstance(error, ActivityError):
-        cause = error.cause
-        if isinstance(cause, ApplicationError) and cause.type:
-            return cause.type
-
-        return "activity_failed"
-
-    if isinstance(error, ApplicationError) and error.type:
-        return error.type
-
-    return "vision_failed"
+    from .capabilities import execute_batched_capability, image_batches
+    from .processing import run_processing_lifecycle, stage_and_publish
 
 
 @workflow.defn(name=WorkflowName.VISION)
 class VisionWorkflow:
     @workflow.run
     async def run(self, job_id: UUID) -> None:
-        try:
-            status = await start_processing(job_id)
-            if status == ProcessingStatus.CANCELLING:
-                await confirm_processing_cancellation(job_id)
-                await _purge_workspace(job_id)
-                return
-
-            if status != ProcessingStatus.RUNNING:
-                return
-
-            call_id = await _execute_vision_step(
-                ActivityName.ANALYZE_IMAGE,
+        async def _body() -> None:
+            batch = await workflow.execute_activity(
+                ActivityName.BUILD_VISION_TASK,
                 job_id,
-                result_type=UUID,
+                result_type=VisionBatch,
+                task_queue=PROCESSING_TASK_QUEUE,
+                start_to_close_timeout=timedelta(seconds=30),
+                schedule_to_close_timeout=timedelta(minutes=5),
+                retry_policy=DEFAULT_RETRY_POLICY,
+            )
+
+            outcomes = await execute_batched_capability(
+                batch.items,
+                adapter=image_batches(batch),
+                activity_name=ActivityName.EXECUTE_VISION_BATCH,
+                task_queue=VISION_TASK_QUEUE,
+                max_attempts=3,
                 start_to_close_timeout=timedelta(minutes=20),
-                schedule_to_close_timeout=timedelta(minutes=45),
                 retry_policy=VISION_RETRY_POLICY,
             )
-            await _execute_vision_step(ActivityName.FINALIZE_VISION, args=[job_id, call_id])
-            asset_id = await _execute_vision_step(ActivityName.STAGE_VISION, job_id, result_type=UUID)
-            await _ensure_asset_ready(asset_id)
-            await _execute_vision_step(ActivityName.PUBLISH_VISION, args=[job_id, asset_id])
-            await _purge_workspace(job_id)
+            ref = outcomes[batch.items[0].step].result_ref(job_id)
+            if ref is None:
+                raise ApplicationError("Vision inference produced no result", type="vision_failed", non_retryable=True)
 
-        except (asyncio.CancelledError, ActivityError, ApplicationError) as error:
-            if is_cancelled_exception(error):
-                status = await cancel_processing(job_id)
-                await _purge_workspace(job_id)
+            summary = await workflow.execute_activity(
+                ActivityName.FINALIZE_VISION,
+                FinalizeInferenceInput(job_id=job_id, result_ref=ref),
+                result_type=dict,
+                task_queue=PROCESSING_TASK_QUEUE,
+                start_to_close_timeout=timedelta(minutes=3),
+                schedule_to_close_timeout=timedelta(minutes=10),
+                cancellation_type=workflow.ActivityCancellationType.WAIT_CANCELLATION_COMPLETED,
+                retry_policy=DEFAULT_RETRY_POLICY,
+            )
+            result_payload: JsonObject = summary
+            await stage_and_publish(
+                job_id,
+                result=result_payload,
+                artifacts=(ArtifactStageSpec(artifact_type="vision", filename="vision.json"),),
+            )
 
-                if status == ProcessingStatus.SUCCEEDED:
-                    return
-
-                raise
-
-            status = await fail_processing(job_id, _failure_code(error))
-            if status == ProcessingStatus.CANCELLING:
-                status = await confirm_processing_cancellation(job_id)
-
-            await _purge_workspace(job_id)
-
-            if status in {ProcessingStatus.CANCELLED, ProcessingStatus.SUCCEEDED}:
-                return
-
-            raise
+        await run_processing_lifecycle(job_id, _body, default_error_code="vision_failed")

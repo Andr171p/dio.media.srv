@@ -23,7 +23,7 @@ jobs:
       python-version: '3.14'
       test-suites: '["unit", "integration"]'
       test-hooks-directory: .github/ci
-      check-dependencies: '{"unit":{"groups":"test imaging ocr"},"integration":{"groups":"test"}}'
+      check-dependencies: '{"unit":{"groups":"test imaging ocr video"},"integration":{"groups":"test imaging video"}}'
       dependency-audit: true
       workflow-audit: true
 
@@ -42,6 +42,14 @@ jobs:
     with:
       component: media-transcription
       target: transcription
+
+  docker-check-video:
+    name: Docker check (video)
+    if: github.event_name != 'push' || github.ref != 'refs/heads/main'
+    uses: Andr171p/dios-ci/.github/workflows/docker-ci.yml@27ffe7c6fb8998e3a3264bee727abd505ef27070
+    with:
+      component: media-video
+      target: video
 
   docker-publish:
     name: Docker publish (api)
@@ -130,6 +138,7 @@ jobs:
       - python
       - docker-check
       - docker-check-transcription
+      - docker-check-video
       - docker-publish
       - docker-publish-transcription
     if: ${{ always() }}
@@ -148,10 +157,12 @@ jobs:
               ."docker-publish".result == "success" and
               ."docker-publish-transcription".result == "success" and
               ."docker-check".result == "skipped" and
-              ."docker-check-transcription".result == "skipped"
+              ."docker-check-transcription".result == "skipped" and
+              ."docker-check-video".result == "skipped"
             else
               ."docker-check".result == "success" and
               ."docker-check-transcription".result == "success" and
+              ."docker-check-video".result == "success" and
               ."docker-publish".result == "skipped" and
               ."docker-publish-transcription".result == "skipped"
             end)

@@ -16,8 +16,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from src.application.imaging.dtos import PreparedImage
-from src.infra.ocr.rapidocr import RapidOcrConfig, RapidOcrRecognizer
+from src.application.images.dtos import PreparedImage
+from src.infra.providers.rapidocr import RapidOcrConfig, RapidOcrRecognizer
 
 ROOT = Path(__file__).resolve().parents[2]
 DATASET_IMAGE = ROOT / "benchmarks" / "ocr" / "datasets" / "dios-ocr-v1" / "images" / "1c-001.png"
