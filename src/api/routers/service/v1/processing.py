@@ -47,6 +47,7 @@ async def create_processing_job(
         job_repository=job_repository,
         outbox=outbox,
         uow=db,
+        owned_only=False,
     )
 
     if job.status == ProcessingStatus.SUCCEEDED:
@@ -78,6 +79,7 @@ async def get_processing_job(
         scope,
         asset_repository=asset_repository,
         job_repository=job_repository,
+        owned_only=False,
     )
 
     response.headers["Cache-Control"] = "no-store"
@@ -105,6 +107,7 @@ async def list_processing_jobs(
         pagination=pagination,
         asset_repository=asset_repository,
         job_repository=job_repository,
+        owned_only=False,
     )
     return jobs.map(build_processing_job_response)
 
@@ -140,6 +143,7 @@ async def cancel_processing_job(
         job_repository=job_repository,
         outbox=outbox,
         uow=db,
+        owned_only=False,
     )
 
     if job.status == ProcessingStatus.CANCELLING:

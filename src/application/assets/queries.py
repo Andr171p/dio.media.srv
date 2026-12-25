@@ -76,9 +76,16 @@ async def resolve_download(
     asset_repository: AssetRepository,
     storage: ObjectStorage,
     config: DownloadConfig,
+    owned_only: bool = True,
 ) -> DownloadGrant:
     """Выдаёт временное разрешение на скачивание ``Asset``."""
-    asset = await read_scoped_asset(auth, asset_id, scope, asset_repository=asset_repository)
+    asset = await read_scoped_asset(
+        auth,
+        asset_id,
+        scope,
+        asset_repository=asset_repository,
+        owned_only=owned_only,
+    )
     return await _create_download_grant(
         asset,
         disposition=dto.disposition,
