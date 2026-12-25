@@ -100,10 +100,17 @@ async def create_processing_job(
     job_repository: ProcessingJobRepository,
     outbox: OutboxStore,
     uow: UnitOfWork,
+    owned_only: bool = True,
 ) -> ProcessingJob:
     """Создание операции на обработку."""
 
-    scoped_asset = await read_scoped_asset(auth, asset_id, scope, asset_repository=asset_repository)
+    scoped_asset = await read_scoped_asset(
+        auth,
+        asset_id,
+        scope,
+        asset_repository=asset_repository,
+        owned_only=owned_only,
+    )
 
     asset = await get_or_raise_not_found(asset_repository.read_for_share, asset_id, Asset)
 
@@ -186,10 +193,17 @@ async def cancel_scoped_processing_job(
     job_repository: ProcessingJobRepository,
     outbox: OutboxStore,
     uow: UnitOfWork,
+    owned_only: bool = True,
 ) -> ProcessingJob:
     """API level команда для отмены созданной операции."""
 
-    asset = await read_scoped_asset(auth, asset_id, scope, asset_repository=asset_repository)
+    asset = await read_scoped_asset(
+        auth,
+        asset_id,
+        scope,
+        asset_repository=asset_repository,
+        owned_only=owned_only,
+    )
     job = await get_asset_job(asset, job_id, job_repository=job_repository)
     return await cancel_processing_job(job.id, job_repository=job_repository, outbox=outbox, uow=uow)
 

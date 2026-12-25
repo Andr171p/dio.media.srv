@@ -37,8 +37,15 @@ async def read_processing_job(
     *,
     asset_repository: AssetRepository,
     job_repository: ProcessingJobRepository,
+    owned_only: bool = True,
 ) -> ProcessingJob:
-    asset = await read_scoped_asset(auth, asset_id, scope, asset_repository=asset_repository)
+    asset = await read_scoped_asset(
+        auth,
+        asset_id,
+        scope,
+        asset_repository=asset_repository,
+        owned_only=owned_only,
+    )
 
     return await get_asset_job(asset, job_id, job_repository=job_repository)
 
@@ -51,8 +58,15 @@ async def list_processing_jobs(
     pagination: OffsetPagination,
     asset_repository: AssetRepository,
     job_repository: ProcessingJobRepository,
+    owned_only: bool = True,
 ) -> Page[ProcessingJob]:
-    asset = await read_scoped_asset(auth, asset_id, scope, asset_repository=asset_repository)
+    asset = await read_scoped_asset(
+        auth,
+        asset_id,
+        scope,
+        asset_repository=asset_repository,
+        owned_only=owned_only,
+    )
     return await job_repository.list_by_asset(asset.id, scope=asset.scope, pagination=pagination)
 
 
