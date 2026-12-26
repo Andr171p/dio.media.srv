@@ -8,6 +8,7 @@
 | `AssetDeletionWorkflow`  | `AssetDeletionRequested`    | Физическое удаление                        |
 | `ExpireUploadsWorkflow`  | Temporal Schedule           | Обработка истёкших UploadSession           |
 | `ReconciliationWorkflow` | Temporal Schedule           | Восстановление консистентности после сбоев |
+| `FrameExtractionWorkflow` | `ProcessingJobCreated`     | Извлечение кадров видео и публикация assets |
 
 ## Asset Ingestion Pipeline
 

@@ -4,10 +4,15 @@ from uuid import UUID
 
 from temporalio import activity
 
+from src.application.frame_extraction.commands import FrameExtractionTask, extract_frames
+from src.application.frame_extraction.dtos import ExtractFramesSpec
+from src.application.frame_extraction.keys import frame_content_type, frame_filename
+from src.application.frame_extraction.operations import FRAME_EXTRACTION_OPERATION
 from src.application.processing.exceptions import ProcessingNotRunningError
 from src.application.video.decoder import FrameCandidate
 from src.application.video.dtos import SamplingPolicy
 from src.application.video.execution import run_video_preparation
+from src.application.video.extraction import LocalExtractedFrames
 from src.application.video.preparation import CandidatesSelector, LocalPreparedFrames
 from src.application.video.sampling import FrameSelector
 from src.application.video_analysis.assembly import frame_image_source
@@ -18,11 +23,19 @@ from src.application.video_analysis.preparation import FramePreparationTask, pre
 from src.application.video_analysis.types import VideoFailurePolicy
 from src.domain.processing import ProcessingJob, ProcessingStatus
 from src.infra.temporal.activities.utils import heartbeat_every
-from src.infra.temporal.contracts import OcrBatch, PlannedFrame, TranscriptionPlan, VideoExecutionPlan, VisionBatch
+from src.infra.temporal.contracts import (
+    ArtifactStageSpec,
+    FinalizedJobOutput,
+    OcrBatch,
+    PlannedFrame,
+    TranscriptionPlan,
+    VideoExecutionPlan,
+    VisionBatch,
+)
 from src.infra.temporal.dependencies.video import get_video_deps, session_factory
 from src.infra.temporal.names import ActivityName
+from src.infra.video.scd import pixel_mae
 
-from ...video.scd import pixel_mae
 from ._helpers import load_job, load_source_blob
 
 
@@ -130,3 +143,44 @@ def build_video_execution_plan(
         audio_plan=audio_plan,
         best_effort=spec.failure_policy == VideoFailurePolicy.BEST_EFFORT,
     )
+
+
+@activity.defn(name=ActivityName.EXTRACT_FRAMES)
+async def extract_video_frames(job_id: UUID) -> FinalizedJobOutput:
+    deps = get_video_deps()
+
+    async with heartbeat_every():
+        job = await load_job(
+            job_id,
+            deps=deps.processing,
+            session_factory=session_factory,
+            expected_operation=FRAME_EXTRACTION_OPERATION,
+        )
+        if job.status != ProcessingStatus.RUNNING:
+            raise ProcessingNotRunningError(job.id)
+
+        blob = await load_source_blob(job, deps=deps.processing, session_factory=session_factory)
+
+        async def _run_frames(work: FrameExtractionTask) -> LocalExtractedFrames:
+            return await run_video_preparation(work, executor=deps.executor, semaphore=deps.semaphore)
+
+        result = await extract_frames(
+            job,
+            source_key=blob.key,
+            source_version_id=blob.version_id,
+            storage=deps.storage,
+            prober=deps.prober,
+            extractor=deps.frame_extractor,
+            run_frames=_run_frames,
+            config=deps.extraction_config,
+        )
+        spec = ExtractFramesSpec.model_validate(job.spec)
+        artifacts = tuple(
+            ArtifactStageSpec(
+                artifact_type=frame.artifact.type,
+                filename=frame_filename(frame.requested_ms, spec.format),
+                content_type=frame_content_type(spec.format),
+            )
+            for frame in result.frames
+        )
+        return FinalizedJobOutput(summary=result.model_dump(mode="json"), artifacts=artifacts)

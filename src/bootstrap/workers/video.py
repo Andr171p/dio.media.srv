@@ -13,7 +13,7 @@ def create_video_worker(client: Client, *, config: VideoWorkerConfig) -> Worker:
     return Worker(
         client,
         task_queue=VIDEO_TASK_QUEUE,
-        activities=[video.prepare_video_plan],
+        activities=[video.prepare_video_plan, video.extract_video_frames],
         max_concurrent_activities=config.max_concurrent_activities,
         graceful_shutdown_timeout=config.graceful_shutdown_timeout,
     )

@@ -72,6 +72,16 @@ uv run --group imaging python -m src.bootstrap.workers vision
 
 В `result` задания возвращаются `kind` и `description`. Полный результат с `observations` и `limitations` доступен как `vision.json` по ID артефакта типа `vision`. Артефакт проходит проверку безопасности перед завершением задания.
 
+### Video worker и frame extraction
+
+Для `video_analysis` и `frame_extraction` добавьте операцию в `PROCESSING_ENABLED_OPERATIONS`. Нужны `processing` worker, `video` worker, core, security и outbox. Video worker требует `--group video` и `--group imaging` (PyAV + libvips).
+
+```bash
+uv run --group imaging --group video python -m src.bootstrap.workers video
+```
+
+`frame_extraction` принимает `timestamps_ms` и публикует кадры как assets `frame:{requested_ms}`. Подробности контракта: [frame-extraction.md](frame-extraction.md).
+
 ### Контейнеры приложения
 
 Два Docker target’а из одного `Dockerfile`:
