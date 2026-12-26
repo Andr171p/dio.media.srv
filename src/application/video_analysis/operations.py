@@ -7,6 +7,7 @@ from src.application.ocr.operations import plan_ocr
 from src.application.transcription.config import TranscriptionConfig
 from src.application.transcription.preparation import plan_transcription
 from src.application.transcription.recognizer import AnySpeechRecognizer
+from src.application.video.consts import SUPPORTED_CONTENT_TYPES
 from src.application.video.dtos import SamplingPolicy
 from src.application.vision.config import VisionConfig
 from src.application.vision.operations import plan_vision
@@ -23,18 +24,6 @@ VIDEO_ANALYSIS_OPERATION = "video_analysis"
 SAMPLING_VERSION = "1"
 PREPARATION_VERSION = "1"
 DEFAULT_COVERAGE_WINDOW_MS = 30_000
-
-SUPPORTED_CONTENT_TYPES = frozenset(
-    {
-        "video/mp4",
-        "video/quicktime",
-        "video/webm",
-        "video/x-matroska",
-        "video/x-msvideo",
-        "video/mp2t",
-        "video/3gpp",
-    }
-)
 
 
 def resolve_sampling_policy(spec: VideoAnalysisSpec) -> SamplingPolicy:
