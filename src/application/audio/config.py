@@ -24,7 +24,7 @@ class AudioChunkingConfig(BaseSettings):
         description="Радиус поиска безопасной границы разбиения",
     )
     overlap_ms: NonNegativeInt = Field(
-        default=5_000,
+        default=10_000,
         description="Дополнительный контекст с каждой стороны чанка",
     )
 

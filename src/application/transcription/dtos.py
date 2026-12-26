@@ -71,11 +71,32 @@ class TranscriptSegment(BaseModel):
     words: tuple[TranscriptWord, ...] | None = Field(default=None, description="Временные метки отдельных слов")
 
 
+class ChunkSpeakerOverlap(BaseModel):
+    """Статистика пересечения локальных спикеров в общей overlap-зоне соседних чанков."""
+
+    left_chunk_index: NonNegativeInt
+    right_chunk_index: NonNegativeInt
+
+    zone_start_ms: NonNegativeInt
+    zone_end_ms: NonNegativeInt
+
+    left_speaker: str
+    right_speaker: str
+
+    overlap_ms: NonNegativeInt
+
+    left_zone_ms: NonNegativeInt
+    right_zone_ms: NonNegativeInt
+
+    matched_words: NonNegativeInt
+
+
 class Transcript(BaseModel):
     language: str | None = None
     duration_ms: NonNegativeInt
     segments: tuple[TranscriptSegment, ...]
     speaker_scope: SpeakerScope | None = None
+    speaker_overlaps: tuple[ChunkSpeakerOverlap, ...] = ()
 
     @property
     def segments_count(self) -> int:
