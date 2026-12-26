@@ -6,7 +6,7 @@ requires-python = ">=3.14"
 dependencies = [
     "alembic>=1.20.1",
     "openai>=3.65.0",
-    "py-ddd-framework[observability,s3,sqlalchemy]",
+    "py-ddd-framework[observability,rabbit,s3,sqlalchemy]",
     "python-magic>=0.4.27",
     "temporalio>=1.37.0",
 ]
@@ -233,7 +233,7 @@ test = [
     "pytest-asyncio>=1.5.0",
     "pytest-cov>=7.1.0",
     "pytest-mock>=3.17.0",
-    "testcontainers[postgres]>=4.15.0",
+    "testcontainers[postgres,rabbitmq]>=4.15.0",
 ]
 video = [
     "av>=19.1.0",

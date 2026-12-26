@@ -30,7 +30,7 @@ def e2e_stack() -> Iterator[ManagedStack | None]:
 
     if not infra_available():
         pytest.skip(
-            "Compose infra not reachable (Postgres/Temporal/S3). "
+            "Compose infra not reachable (Postgres/Temporal/S3/RabbitMQ). "
             "Run `docker compose up -d` or set MEDIA_E2E_BASE_URL + MEDIA_E2E_TOKEN."
         )
 

@@ -56,10 +56,17 @@ os.environ.setdefault("SRV_IAM_BASE_URL", "http://iam.test")
 os.environ.setdefault("S3_ACCESS_KEY", "test")
 os.environ.setdefault("S3_SECRET_KEY", "test")
 os.environ.setdefault("S3_BUCKET", "media-originals")
+os.environ.setdefault("RABBIT_HOST", "localhost")
+os.environ.setdefault("RABBIT_PORT", "5672")
+os.environ.setdefault("RABBIT_USERNAME", "media")
+os.environ.setdefault("RABBIT_PASSWORD", "media")
+os.environ.setdefault("RABBIT_EXCHANGE", "dios.events")
+os.environ.setdefault("RABBIT_PRODUCER", "dio.media.srv")
 
 pytest_plugins = [
     "tests.fixtures.database",
     "tests.fixtures.storage",
     "tests.fixtures.auth",
     "tests.fixtures.application",
+    "tests.fixtures.rabbitmq",
 ]

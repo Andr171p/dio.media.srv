@@ -9,7 +9,9 @@ from ddf.infra.s3 import S3Client, S3Config
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.application.images.preparation import ImagePreparer
+from src.application.processing.progress import ThrottledProgressReporter
 from src.application.vision.analyzer import ImageAnalyzer
+from src.infra.brokers import rabbit_publisher_scope
 from src.infra.database.connection import create_database
 from src.infra.images.preparation.vips import PyVipsConfig, PyVipsImagePreparer
 from src.infra.providers.aitunnel import AiTunnelConfig, AiTunnelImageAnalyzer
@@ -25,6 +27,7 @@ class VisionDeps:
     analyzer: ImageAnalyzer
     image_preparer: ImagePreparer
     storage: S3Client
+    progress: ThrottledProgressReporter
     _exit_stack: AsyncExitStack
 
     async def close(self) -> None:
@@ -57,11 +60,14 @@ async def build_vision_deps() -> VisionDeps:
         analyzer = AiTunnelImageAnalyzer(AiTunnelConfig())  # type: ignore[call-arg]
         stack.push_async_callback(analyzer.close)
 
+        publisher = await stack.enter_async_context(rabbit_publisher_scope(persist=False))
+
         return VisionDeps(
             sessionmaker=sessionmaker,
             analyzer=analyzer,
             image_preparer=PyVipsImagePreparer(config, executor=executor),
             storage=storage,
+            progress=ThrottledProgressReporter(publisher),
             _exit_stack=stack,
         )
     except BaseException:

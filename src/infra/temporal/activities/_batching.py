@@ -16,10 +16,12 @@ async def run_capability_batch[T](
     *,
     get_step: Callable[[T], str],
     execute_one: Callable[[T], Awaitable[InferenceResultRef]],
+    on_progress: Callable[[int, int], Awaitable[None]] | None = None,
 ) -> tuple[TaskOutcome, ...]:
     """Исполняет микро-батч задач с heartbeat и классификацией ``ProviderError``."""
 
     outcomes: list[TaskOutcome] = []
+    total = len(tasks)
 
     async with heartbeat_every():
         for index, task in enumerate(tasks):
@@ -40,6 +42,9 @@ async def run_capability_batch[T](
                         retry_after_seconds=err.retry_after,
                     )
                 )
+
+            if on_progress is not None:
+                await on_progress(index + 1, total)
 
     return tuple(outcomes)
 

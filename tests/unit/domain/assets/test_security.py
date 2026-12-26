@@ -36,6 +36,8 @@ def test_mark_ready_with_clean_report():
     assert len(events) == 1
     assert isinstance(events[0], AssetReady)
     assert events[0].asset_id == asset.id
+    assert events[0].namespace == asset.scope.namespace
+    assert events[0].origin == asset.origin.value
     assert events[0].occurred_on == now
 
 
@@ -86,6 +88,8 @@ def test_reject_infected_asset():
     assert len(events) == 1
     assert isinstance(events[0], AssetRejected)
     assert events[0].asset_id == asset.id
+    assert events[0].namespace == asset.scope.namespace
+    assert events[0].origin == asset.origin.value
     assert events[0].occurred_on == now
 
 
@@ -134,6 +138,8 @@ def test_mark_deleted_idempotency_no_extra_transition():
     deleted_events = [event for event in events if isinstance(event, AssetDeleted)]
     assert len(deleted_events) == 1
     assert deleted_events[0].asset_id == asset.id
+    assert deleted_events[0].namespace == asset.scope.namespace
+    assert deleted_events[0].origin == asset.origin.value
     assert deleted_events[0].occurred_on == now
 
     assert asset.mark_deleted(now=now) is False

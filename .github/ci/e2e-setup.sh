@@ -33,11 +33,12 @@ wait_tcp() {
   printf '%s ready on :%s\n' "$name" "$port"
 }
 
-docker compose up -d --wait postgres rustfs
+docker compose up -d --wait postgres rustfs rabbit
 docker compose run --rm storage-init
 
 docker compose up -d temporal
 wait_tcp 5435 postgres
 wait_tcp 9000 rustfs
 wait_tcp 7233 temporal
+wait_tcp 5672 rabbit
 docker compose run --rm temporal-namespace

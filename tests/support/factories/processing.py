@@ -80,6 +80,7 @@ def make_processing_job(
         and job.status == ProcessingStatus.PENDING
     ):
         job.start(now=now)
+        list(job.collect_events())
 
     if status == ProcessingStatus.SUCCEEDED:
         job.complete(

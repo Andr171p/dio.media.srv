@@ -4,7 +4,7 @@
 
 ## Что нужно
 
-1. Docker compose: Postgres, Temporal, S3 (RustFS) — см. корневой `docker-compose.yml`.
+1. Docker compose: Postgres, Temporal, S3 (RustFS), RabbitMQ — см. корневой `docker-compose.yml`.
 2. Опционально Prometheus/Grafana — `docker/prometheus` + `docker/grafana`.
 
 ```bash
@@ -38,6 +38,7 @@ Processing-тесты **serial** (общий simulator state). Не гонять
 - Потеря ответа провайдера без повторного платного POST
 - Межорганизационная изоляция
 - Security rejection
+- Public lifecycle events on RabbitMQ with HTTP poll fallback
 
 Не дублируем unit/integration через HTTP.
 

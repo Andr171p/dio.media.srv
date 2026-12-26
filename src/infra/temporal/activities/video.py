@@ -37,6 +37,7 @@ from src.infra.temporal.names import ActivityName
 from src.infra.video.scd import pixel_mae
 
 from ._helpers import load_job, load_source_blob
+from ._progress import safe_report_job_progress
 
 
 def _make_selector(policy: SamplingPolicy) -> CandidatesSelector:
@@ -66,6 +67,14 @@ async def prepare_video_plan(job_id: UUID) -> VideoExecutionPlan:
         )
         if job.status != ProcessingStatus.RUNNING:
             raise ProcessingNotRunningError(job.id)
+
+        await safe_report_job_progress(
+            job.id,
+            reporter=deps.processing.progress,
+            session_factory=session_factory,
+            phase="preparing",
+            force=True,
+        )
 
         blob = await load_source_blob(job, deps=deps.processing, session_factory=session_factory)
 
@@ -158,6 +167,14 @@ async def extract_video_frames(job_id: UUID) -> FinalizedJobOutput:
         )
         if job.status != ProcessingStatus.RUNNING:
             raise ProcessingNotRunningError(job.id)
+
+        await safe_report_job_progress(
+            job.id,
+            reporter=deps.processing.progress,
+            session_factory=session_factory,
+            phase="extracting",
+            force=True,
+        )
 
         blob = await load_source_blob(job, deps=deps.processing, session_factory=session_factory)
 

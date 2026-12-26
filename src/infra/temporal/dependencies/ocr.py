@@ -14,6 +14,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.application.images.preparation import ImagePreparer
 from src.application.ocr.recognizer import OcrRecognizer
+from src.application.processing.progress import ThrottledProgressReporter
+from src.infra.brokers import rabbit_publisher_scope
 from src.infra.database.connection import create_database
 from src.infra.images.preparation.vips import PyVipsConfig, PyVipsImagePreparer
 
@@ -56,6 +58,7 @@ class OcrDeps:
     storage: S3Client
     image_preparer: ImagePreparer
     recognizers: Mapping[str, OcrRecognizer]
+    progress: ThrottledProgressReporter
     _exit_stack: AsyncExitStack
 
     async def close(self) -> None:
@@ -86,11 +89,14 @@ async def build_ocr_deps(*, mode: OcrWorkerMode = "all") -> OcrDeps:
         stack.push_async_callback(asyncio.to_thread, image_executor.shutdown, wait=True, cancel_futures=True)
         image_preparer = PyVipsImagePreparer(pyvips_config, executor=image_executor)
 
+        publisher = await stack.enter_async_context(rabbit_publisher_scope(persist=False))
+
         return OcrDeps(
             sessionmaker=sessionmaker,
             storage=storage,
             image_preparer=image_preparer,
             recognizers=await _build_recognizers(stack, mode=mode),
+            progress=ThrottledProgressReporter(publisher),
             _exit_stack=stack,
         )
 

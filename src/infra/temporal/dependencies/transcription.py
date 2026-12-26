@@ -8,7 +8,9 @@ from ddf.infra.s3 import S3Client, S3Config
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.application.audio import AudioPreparationLimits, AudioProcessor, VoiceActivityDetector
+from src.application.processing.progress import ThrottledProgressReporter
 from src.application.transcription import AsyncSpeechRecognizer, SpeechRecognizer
+from src.infra.brokers import rabbit_publisher_scope
 from src.infra.database.connection import create_database
 from src.infra.ffmpeg import MediaToolsConfig
 from src.infra.ffmpeg.audio import FFmpegAudioProcessor
@@ -30,6 +32,7 @@ class TranscriptionDeps:
     limits: AudioPreparationLimits
     direct_recognizers: Mapping[str, SpeechRecognizer]
     async_recognizers: Mapping[str, AsyncSpeechRecognizer]
+    progress: ThrottledProgressReporter
     _exit_stack: AsyncExitStack
 
     async def close(self) -> None:
@@ -66,6 +69,8 @@ async def build_transcription_deps(*, limits: AudioPreparationLimits) -> Transcr
         if type(vad).__name__ == "SileroVoiceActivityDetector":
             get_silero_vad()
 
+        publisher = await stack.enter_async_context(rabbit_publisher_scope(persist=False))
+
         return TranscriptionDeps(
             sessionmaker=sessionmaker,
             storage=storage,
@@ -74,6 +79,7 @@ async def build_transcription_deps(*, limits: AudioPreparationLimits) -> Transcr
             limits=limits,
             direct_recognizers={"aitunnel": aitunnel_recognizer},
             async_recognizers={"yandex_cloud": speechkit_recognizer},
+            progress=ThrottledProgressReporter(publisher),
             _exit_stack=stack,
         )
 

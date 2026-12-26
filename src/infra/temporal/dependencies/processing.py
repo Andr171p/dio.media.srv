@@ -10,8 +10,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.application.assets import AssetRepository
 from src.application.processing import ProcessingConfig, ProcessingJobRepository
+from src.application.processing.progress import ThrottledProgressReporter
 from src.application.processing.publication import PublicationTransaction
 from src.application.video_analysis.config import VideoAnalysisConfig
+from src.infra.brokers import rabbit_publisher_scope
 from src.infra.database.connection import create_database
 from src.infra.database.repositories import SqlAlchemyAssetRepository, SqlAlchemyProcessingJobRepository
 from src.infra.outbox import OUTBOX_CHANNEL
@@ -28,6 +30,7 @@ class ProcessingDeps:
     video_config: VideoAnalysisConfig
     storage: S3Client
     recognition_concurrency: int
+    progress: ThrottledProgressReporter
     _exit_stack: AsyncExitStack
 
     def outbox(self, session: AsyncSession) -> OutboxStore:
@@ -73,6 +76,8 @@ async def build_processing_deps() -> ProcessingDeps:
         storage = S3Client(S3Config())
         exit_stack.push_async_callback(storage.close)
 
+        publisher = await exit_stack.enter_async_context(rabbit_publisher_scope(persist=False))
+
         processing_config = ProcessingConfig()
         video_config = VideoAnalysisConfig()
         transcription_worker_config = TranscriptionWorkerConfig()
@@ -83,6 +88,7 @@ async def build_processing_deps() -> ProcessingDeps:
             video_config=video_config,
             storage=storage,
             recognition_concurrency=transcription_worker_config.recognition_concurrency,
+            progress=ThrottledProgressReporter(publisher),
             _exit_stack=exit_stack,
         )
 

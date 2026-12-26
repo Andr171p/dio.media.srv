@@ -40,6 +40,7 @@ from tests.support.fakes.security import FakeMalwareScanner
 def _ensure_event_modules_imported() -> None:
     # Registers event types for OutboxProcessor.deserialize_event.
     import src.domain.assets.events
+    import src.domain.processing
     import src.domain.uploads.events
 
 

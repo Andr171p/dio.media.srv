@@ -151,7 +151,7 @@ async def test_apply_infected_report_rejects(
     assert asset.status is AssetStatus.REJECTED
     assert asset.failure_reason is AssetFailureReason.MALWARE_DETECTED
     assert asset.security_report == report
-    assert "asset.rejected" in await fetch_outbox_types(database)
+    assert "media.asset.rejected" in await fetch_outbox_types(database)
 
 
 async def test_apply_unscannable_report_rejects(

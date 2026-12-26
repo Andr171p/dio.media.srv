@@ -62,6 +62,126 @@ async def test_commit_persists_job_and_processing_job_created_outbox_row(
     assert records[0][1]["job_id"] == str(job.id)
 
 
+async def test_start_persists_processing_job_started_with_public_payload(
+    database: async_sessionmaker[AsyncSession],
+) -> None:
+    asset = build_ready_asset()
+    await persist_asset(database, asset)
+    now = datetime.now(UTC)
+
+    job = logic.create_processing_job(
+        asset_id=asset.id,
+        scope=asset.scope,
+        operation="ocr",
+        schema_version=1,
+        processor_version="1",
+        result_version=1,
+        spec={},
+        execution={},
+        fingerprint="outbox-started",
+        now=now,
+    )
+
+    async with database() as session:
+        repo = SqlAlchemyProcessingJobRepository(session)
+        outbox = SqlAlchemyOutboxStore(session, notify_channel=OUTBOX_CHANNEL)
+        await repo.create(job)
+        await save_events_to_outbox(outbox, job)
+        await session.commit()
+
+    job.start(now=now)
+
+    async with database() as session:
+        repo = SqlAlchemyProcessingJobRepository(session)
+        outbox = SqlAlchemyOutboxStore(session, notify_channel=OUTBOX_CHANNEL)
+        await repo.update(job)
+        await save_events_to_outbox(outbox, job)
+        await session.commit()
+
+    async with database() as session:
+        rows = await session.execute(
+            text("SELECT type_, payload FROM outbox_messages ORDER BY id"),
+        )
+        records = rows.all()
+
+    assert [record[0] for record in records] == [
+        "media.processing.job.created",
+        "media.processing.job.started",
+    ]
+    payload = records[1][1]
+    assert payload["job_id"] == str(job.id)
+    assert payload["asset_id"] == str(asset.id)
+    assert payload["namespace"] == asset.scope.namespace
+    assert payload["operation"] == "ocr"
+    assert "spec" not in payload
+    assert "result" not in payload
+
+
+async def test_complete_persists_processing_job_succeeded_with_public_payload(
+    database: async_sessionmaker[AsyncSession],
+) -> None:
+    asset = build_ready_asset()
+    await persist_asset(database, asset)
+    now = datetime.now(UTC)
+
+    job = logic.create_processing_job(
+        asset_id=asset.id,
+        scope=asset.scope,
+        operation="ocr",
+        schema_version=1,
+        processor_version="1",
+        result_version=1,
+        spec={},
+        execution={},
+        fingerprint="outbox-succeeded",
+        now=now,
+    )
+
+    async with database() as session:
+        repo = SqlAlchemyProcessingJobRepository(session)
+        outbox = SqlAlchemyOutboxStore(session, notify_channel=OUTBOX_CHANNEL)
+        await repo.create(job)
+        await save_events_to_outbox(outbox, job)
+        await session.commit()
+
+    job.start(now=now)
+
+    async with database() as session:
+        repo = SqlAlchemyProcessingJobRepository(session)
+        outbox = SqlAlchemyOutboxStore(session, notify_channel=OUTBOX_CHANNEL)
+        await repo.update(job)
+        await save_events_to_outbox(outbox, job)
+        await session.commit()
+
+    job.complete(result={"text": "ok"}, artifacts=(), now=now)
+
+    async with database() as session:
+        repo = SqlAlchemyProcessingJobRepository(session)
+        outbox = SqlAlchemyOutboxStore(session, notify_channel=OUTBOX_CHANNEL)
+        await repo.update(job)
+        await save_events_to_outbox(outbox, job)
+        await session.commit()
+
+    async with database() as session:
+        rows = await session.execute(
+            text("SELECT type_, payload FROM outbox_messages ORDER BY id"),
+        )
+        records = rows.all()
+
+    assert [record[0] for record in records] == [
+        "media.processing.job.created",
+        "media.processing.job.started",
+        "media.processing.job.succeeded",
+    ]
+    payload = records[2][1]
+    assert payload["job_id"] == str(job.id)
+    assert payload["asset_id"] == str(asset.id)
+    assert payload["namespace"] == asset.scope.namespace
+    assert payload["operation"] == "ocr"
+    assert "spec" not in payload
+    assert "result" not in payload
+
+
 async def test_outbox_failure_before_commit_leaves_no_job(
     database: async_sessionmaker[AsyncSession],
     monkeypatch: pytest.MonkeyPatch,
