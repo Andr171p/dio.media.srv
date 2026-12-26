@@ -13,6 +13,7 @@ WORKFLOW_ROUTES: dict[str, tuple[str, str]] = {
     "ocr": (WorkflowName.OCR, PROCESSING_TASK_QUEUE),
     "vision": (WorkflowName.VISION, PROCESSING_TASK_QUEUE),
     "video_analysis": (WorkflowName.VIDEO_ANALYSIS, PROCESSING_TASK_QUEUE),
+    "frame_extraction": (WorkflowName.FRAME_EXTRACTION, PROCESSING_TASK_QUEUE),
 }
 
 

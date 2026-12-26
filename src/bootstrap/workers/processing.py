@@ -9,6 +9,7 @@ from .runtime import serve_workers
 
 def create_processing_worker(client: Client, *, config: ProcessingWorkerConfig) -> Worker:
     from src.infra.temporal.activities import processing
+    from src.infra.temporal.workflows.frame_extraction import FrameExtractionWorkflow
     from src.infra.temporal.workflows.ocr import OcrWorkflow
     from src.infra.temporal.workflows.transcription import TranscriptionWorkflow
     from src.infra.temporal.workflows.video_analysis import VideoAnalysisWorkflow
@@ -22,6 +23,7 @@ def create_processing_worker(client: Client, *, config: ProcessingWorkerConfig) 
             VisionWorkflow,
             TranscriptionWorkflow,
             VideoAnalysisWorkflow,
+            FrameExtractionWorkflow,
         ],
         activities=[
             processing.start_processing,

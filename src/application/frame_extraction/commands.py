@@ -204,7 +204,4 @@ async def extract_frames(
     return result_from_manifest(winner)
 
 
-__all__ = [
-    "FrameExtractionRunner",
-    "extract_frames",
-]
+__all__ = ["FrameExtractionRunner", "FrameExtractionTask", "extract_frames"]

@@ -9,7 +9,9 @@ from ddf.infra.s3 import S3Client
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.application.audio.synchronization import SynchronizedAudioExtractor
+from src.application.frame_extraction.config import FrameExtractionConfig
 from src.application.video.decoder import VideoDecoder
+from src.application.video.frame_extractor import VideoFrameExtractor
 from src.application.video.probe import VideoProber
 from src.application.video_analysis.config import VideoAnalysisConfig
 from src.infra.ffmpeg import MediaToolsConfig
@@ -28,8 +30,10 @@ class VideoDeps:
     processing: ProcessingDeps
     prober: VideoProber
     decoder: VideoDecoder
+    frame_extractor: VideoFrameExtractor
     audio_extractor: SynchronizedAudioExtractor
     config: VideoAnalysisConfig
+    extraction_config: FrameExtractionConfig
     executor: ThreadPoolExecutor
     semaphore: asyncio.Semaphore
     _exit_stack: AsyncExitStack
@@ -75,8 +79,10 @@ async def build_video_deps(*, worker_config: VideoWorkerConfig) -> VideoDeps:
             processing=processing,
             prober=prober,
             decoder=decoder,
+            frame_extractor=decoder,
             audio_extractor=audio_extractor,
             config=processing.video_config,
+            extraction_config=FrameExtractionConfig(),
             executor=executor,
             semaphore=asyncio.Semaphore(worker_config.max_concurrent_preparations),
             _exit_stack=stack,

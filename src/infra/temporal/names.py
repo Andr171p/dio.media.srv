@@ -47,6 +47,7 @@ class ActivityName:
     COLLECT_SPEECH_TASK = "media.transcription.collect_task"
     ASSEMBLE_TRANSCRIPT = "media.transcription.assemble_transcript"
     PREPARE_VIDEO_PLAN = "media.video.prepare_plan"
+    EXTRACT_FRAMES = "media.video.extract_frames"
 
 
 class WorkflowName:
@@ -57,3 +58,4 @@ class WorkflowName:
     OCR = "media.processing.ocr"
     VISION = "media.processing.vision"
     VIDEO_ANALYSIS = "media.processing.video_analysis"
+    FRAME_EXTRACTION = "media.processing.frame_extraction"

@@ -5,7 +5,7 @@ from ddf.infra.cache import InMemoryCache
 from ddf.infra.logging import LoggingConfig, configure_logging
 from fastapi import FastAPI
 
-from src.api.dependencies import db, ocr, storage, transcription, video_analysis, vision
+from src.api.dependencies import db, frame_extraction, ocr, storage, transcription, video_analysis, vision
 from src.api.health import health_state
 from src.application.auth import Auth
 
@@ -29,6 +29,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         ocr.setup_ocr_operation()
         vision.setup_vision_operation()
         video_analysis.setup_video_analysis_operation(speech_recognizers)
+        frame_extraction.setup_frame_extraction_operation()
 
         logging_config = LoggingConfig()
         configure_logging(logging_config)
