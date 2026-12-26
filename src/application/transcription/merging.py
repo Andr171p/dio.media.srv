@@ -1,9 +1,24 @@
 from collections import Counter
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from src.application.audio import AudioChunk
 
-from .dtos import SpeakerScope, Transcript, TranscriptionSpec, TranscriptSegment, TranscriptWord
+from .dtos import (
+    ChunkSpeakerOverlap,
+    SpeakerScope,
+    Transcript,
+    TranscriptionSpec,
+    TranscriptSegment,
+    TranscriptWord,
+)
+from .speaker_overlap import compute_chunk_speaker_overlaps
+
+
+@dataclass(frozen=True, slots=True)
+class _PreparedChunkTranscript:
+    chunk: AudioChunk
+    segments: tuple[TranscriptSegment, ...]
 
 
 def validate_chunks(chunks: Sequence[AudioChunk], duration_ms: int) -> None:
@@ -147,7 +162,77 @@ def _apply_global_offset(segment: TranscriptSegment, offset_ms: int) -> Transcri
     )
 
 
-def merge_chunk_transcripts(  # noqa: C901
+def _chunk_has_overlap(chunk: AudioChunk) -> bool:
+    return chunk.start_ms < chunk.accepted_start_ms or chunk.end_ms > chunk.accepted_end_ms
+
+
+def _prepare_chunk_transcript(
+    chunk: AudioChunk,
+    transcript: Transcript,
+    *,
+    namespace_speakers: bool,
+) -> _PreparedChunkTranscript:
+    if transcript.duration_ms != chunk.end_ms - chunk.start_ms:
+        raise ValueError("Transcript duration mismatch")
+
+    segments: list[TranscriptSegment] = []
+
+    for segment in transcript.segments:
+        _validate_segment(segment, duration_ms=transcript.duration_ms)
+        segments.append(_shift_segment(segment, chunk, namespace_speakers=namespace_speakers))
+
+    return _PreparedChunkTranscript(chunk=chunk, segments=tuple(segments))
+
+
+def _finalize_chunk_segments(
+    prepared: _PreparedChunkTranscript,
+    *,
+    spec: TranscriptionSpec,
+    duration_ms: int,
+    offset_ms: int,
+) -> list[TranscriptSegment]:
+    segments: list[TranscriptSegment] = []
+    has_overlap = _chunk_has_overlap(prepared.chunk)
+
+    for segment in prepared.segments:
+        current = segment
+
+        if has_overlap:
+            trimmed = _trim_segment(current, prepared.chunk, duration_ms=duration_ms)
+            if trimmed is None:
+                continue
+            current = trimmed
+
+        if not spec.word_timestamps:
+            current = current.model_copy(update={"words": None})
+
+        elif not current.words:
+            raise ValueError("Requested word timestamps are unavailable")
+
+        if not spec.diarization and current.speaker is not None:
+            current = current.model_copy(update={"speaker": None})
+
+        segments.append(_apply_global_offset(current, offset_ms))
+
+    return segments
+
+
+def _speaker_overlaps_for_merge(
+    prepared: Sequence[_PreparedChunkTranscript],
+    *,
+    spec: TranscriptionSpec,
+    offset_ms: int,
+) -> tuple[ChunkSpeakerOverlap, ...]:
+    if not spec.diarization or len(prepared) <= 1:
+        return ()
+
+    return compute_chunk_speaker_overlaps(
+        tuple((item.chunk, item.segments) for item in prepared),
+        offset_ms=offset_ms,
+    )
+
+
+def merge_chunk_transcripts(
     transcripts: Sequence[tuple[AudioChunk, Transcript]],
     *,
     spec: TranscriptionSpec,
@@ -161,41 +246,26 @@ def merge_chunk_transcripts(  # noqa: C901
 
     validate_chunks([chunk for chunk, _ in ordered], duration_ms)
 
-    segments: list[TranscriptSegment] = []
     languages: Counter[str] = Counter()
-
     multiple_chunks = len(ordered) > 1
+    prepared: list[_PreparedChunkTranscript] = []
 
     for chunk, transcript in ordered:
-        if transcript.duration_ms != chunk.end_ms - chunk.start_ms:
-            raise ValueError("Transcript duration mismatch")
+        prepared.append(
+            _prepare_chunk_transcript(chunk, transcript, namespace_speakers=multiple_chunks),
+        )
 
         if transcript.language is not None:
             languages[transcript.language] += chunk.accepted_end_ms - chunk.accepted_start_ms
 
-        has_overlap = chunk.start_ms < chunk.accepted_start_ms or chunk.end_ms > chunk.accepted_end_ms
+    speaker_overlaps = _speaker_overlaps_for_merge(prepared, spec=spec, offset_ms=offset_ms)
 
-        for segment in transcript.segments:
-            _validate_segment(segment, duration_ms=transcript.duration_ms)
+    segments: list[TranscriptSegment] = []
 
-            shifted = _shift_segment(segment, chunk, namespace_speakers=multiple_chunks)
-
-            if has_overlap:
-                trimmed = _trim_segment(shifted, chunk, duration_ms=duration_ms)
-                if trimmed is None:
-                    continue
-                shifted = trimmed
-
-            if not spec.word_timestamps:
-                shifted = shifted.model_copy(update={"words": None})
-
-            elif not shifted.words:
-                raise ValueError("Requested word timestamps are unavailable")
-
-            if not spec.diarization and shifted.speaker is not None:
-                shifted = shifted.model_copy(update={"speaker": None})
-
-            segments.append(_apply_global_offset(shifted, offset_ms))
+    for item in prepared:
+        segments.extend(
+            _finalize_chunk_segments(item, spec=spec, duration_ms=duration_ms, offset_ms=offset_ms),
+        )
 
     language = min(languages, key=lambda code: (-languages[code], code)) if languages else spec.language
 
@@ -209,6 +279,7 @@ def merge_chunk_transcripts(  # noqa: C901
         duration_ms=duration_ms,
         segments=tuple(segments),
         speaker_scope=speaker_scope,
+        speaker_overlaps=speaker_overlaps,
     )
 
 
