@@ -453,11 +453,11 @@ def _encode_image(
             content = image.jpegsave_buffer(
                 Q=jpeg_quality,
                 subsample_mode=_jpeg_subsample_mode(jpeg_subsample),
-                strip=True,  # type: ignore
+                strip=True,
             )
             mime_type: Literal["image/jpeg", "image/png"] = "image/jpeg"
         else:
-            content = image.pngsave_buffer(compression=png_compression, strip=True)  # type: ignore
+            content = image.pngsave_buffer(compression=png_compression, strip=True)
             mime_type = "image/png"
     except pyvips.Error:
         raise FrameMaterializationError("Failed to encode video frame") from None
