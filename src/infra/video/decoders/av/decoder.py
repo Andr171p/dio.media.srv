@@ -593,6 +593,7 @@ class _ExtractionCursor:
 
         self._prev = None
         self._current = None
+        self._last_seen = None
         self._previous_timestamp_ms = None
         self._just_seeked = False
 
@@ -653,7 +654,7 @@ class _ExtractionCursor:
         return None
 
     def _hold_slot(self, fallback: _FrameSlot | None = None) -> _FrameSlot:
-        """Выбирает кадр для hold-last при проходе за ``target_ms`` или достижении EOF."""
+        """Кадр на момент ``target_ms``: последний кадр с timestamp ``<= target_ms``."""
 
         if self._prev is not None:
             return self._prev
@@ -666,8 +667,22 @@ class _ExtractionCursor:
 
         raise InvalidVideoError("Video stream contains no decodable frames")
 
+    def _last_decoded_slot(self) -> _FrameSlot:
+        """Последний кадр потока: на EOF цель ещё не пересечена, hold-last — это ``current``."""
+
+        if self._current is not None:
+            return self._current
+
+        if self._last_seen is not None:
+            return self._last_seen
+
+        raise InvalidVideoError("Video stream contains no decodable frames")
+
     def resolve_for_timestamp(self, target_ms: int) -> _FrameSlot:
         """Возвращает кадр для `target_ms` с семантикой hold-last."""
+
+        if self._should_seek(target_ms):
+            self._try_seek(target_ms)
 
         if self._current is not None:
             if self._current.timestamp_ms == target_ms:
@@ -690,7 +705,7 @@ class _ExtractionCursor:
                     self._open_stream()
                     continue
 
-                last = self._hold_slot(fallback=self._last_seen)
+                last = self._last_decoded_slot()
                 self._prev = last
                 return last
 
