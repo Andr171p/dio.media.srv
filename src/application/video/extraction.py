@@ -69,6 +69,8 @@ def extract_and_write_frames(
     image_format: Literal["png", "jpeg"],
     extractor: VideoFrameExtractor,
     max_total_bytes: int,
+    jpeg_quality: int = 90,
+    jpeg_subsample: Literal["444"] = "444",
     cancelled: Callable[[], bool] | None = None,
 ) -> LocalExtractedFrames:
     """Извлекает кадры потоком и сразу пишет каждый файл на диск.
@@ -96,6 +98,8 @@ def extract_and_write_frames(
         timestamps_ms=timestamps_ms,
         max_side=max_side,
         image_format=image_format,
+        jpeg_quality=jpeg_quality,
+        jpeg_subsample=jpeg_subsample,
         cancelled=cancelled,
     ) as decoded:
         for frame in decoded:

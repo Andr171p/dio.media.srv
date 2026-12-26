@@ -173,6 +173,8 @@ async def extract_frames(
                 image_format=spec.format,
                 extractor=extractor,
                 max_total_bytes=config.max_frames_bytes,
+                jpeg_quality=execution.jpeg_quality,
+                jpeg_subsample=execution.jpeg_subsample,
                 cancelled=cancelled,
             )
 

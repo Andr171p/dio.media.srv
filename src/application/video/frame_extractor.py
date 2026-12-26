@@ -27,5 +27,7 @@ class VideoFrameExtractor(Protocol):
         timestamps_ms: tuple[int, ...],
         max_side: int,
         image_format: Literal["png", "jpeg"],
+        jpeg_quality: int = 90,
+        jpeg_subsample: Literal["444"] = "444",
         cancelled: Callable[[], bool] | None = None,
     ) -> AbstractContextManager[Iterator[DecodedVideoFrame]]: ...

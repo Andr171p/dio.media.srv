@@ -20,6 +20,9 @@ def validate_execution(execution: ExtractFramesExecution) -> None:
     if execution.selection != "hold_last":
         raise ExtractionConflictError("Unexpected frame selection policy")
 
+    if execution.jpeg_subsample != "444":
+        raise ExtractionConflictError("Unexpected JPEG subsample")
+
 
 def validate_manifest(
     manifest: ExtractFramesManifest,

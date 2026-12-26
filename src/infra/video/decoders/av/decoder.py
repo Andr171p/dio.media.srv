@@ -72,6 +72,7 @@ _HDR_TRANSFER_CHARACTERISTICS = frozenset({16, 18})
 _DISPLAY_MATRIX_BYTES = 36
 
 _SEEK_GAP_THRESHOLD_MS = 10_000  # ~1-2 GOP: ближе 10 сек выгоднее декодировать вперёд без seek
+_MAX_JPEG_QUALITY = 100
 
 
 def _to_fraction(value: AVRational | Fraction | None) -> Fraction | None:
@@ -368,12 +369,25 @@ def _resolve_source(source: Path, config: PyAvConfig) -> Path:
     return source
 
 
-def _validate_extraction_args(*, stream_index: int, timestamps_ms: tuple[int, ...], max_side: int) -> None:
+def _validate_extraction_args(
+    *,
+    stream_index: int,
+    timestamps_ms: tuple[int, ...],
+    max_side: int,
+    jpeg_quality: int,
+    jpeg_subsample: Literal["444"],
+) -> None:
     if stream_index < 0:
         raise ValueError("Invalid stream index")
 
     if max_side <= 0:
         raise ValueError("Invalid max side")
+
+    if not 1 <= jpeg_quality <= _MAX_JPEG_QUALITY:
+        raise ValueError("Invalid JPEG quality")
+
+    if jpeg_subsample != "444":
+        raise ValueError("Unsupported JPEG subsample")
 
     if not timestamps_ms:
         raise ValueError("Expected at least one timestamp")
@@ -414,12 +428,21 @@ def _inspect_decoded_frame(
     return frame, timestamp_ms
 
 
+def _jpeg_subsample_mode(jpeg_subsample: Literal["444"]) -> pyvips.enums.ForeignSubsample:
+    if jpeg_subsample != "444":
+        raise ValueError("Unsupported JPEG subsample")
+
+    return pyvips.enums.ForeignSubsample.OFF  # 4:4:4 - чёткий текст UI
+
+
 def _encode_image(
     rgb: NDArray[np.uint8],
     *,
     image_format: Literal["jpeg", "png"],
     png_compression: int,
     max_image_bytes: int,
+    jpeg_quality: int = 90,
+    jpeg_subsample: Literal["444"] = "444",
 ) -> PreparedImage:
     height, width, _ = rgb.shape
 
@@ -428,8 +451,8 @@ def _encode_image(
 
         if image_format == "jpeg":
             content = image.jpegsave_buffer(
-                Q=90,
-                subsample_mode=pyvips.enums.ForeignSubsample.OFF,  # 4:4:4 - чёткий текст UI
+                Q=jpeg_quality,
+                subsample_mode=_jpeg_subsample_mode(jpeg_subsample),
                 strip=True,  # type: ignore
             )
             mime_type: Literal["image/jpeg", "image/png"] = "image/jpeg"
@@ -869,6 +892,8 @@ class PyAvVideoDecoder:
         timestamps_ms: tuple[int, ...],
         max_side: int,
         image_format: Literal["png", "jpeg"],
+        jpeg_quality: int,
+        jpeg_subsample: Literal["444"],
         cancelled: Callable[[], bool] | None,
     ) -> Generator[DecodedVideoFrame]:
         """Потоково извлекает кадры по отсортированным меткам времени за один проход."""
@@ -895,6 +920,8 @@ class PyAvVideoDecoder:
                     reformatter=reformatter,
                     max_side=max_side,
                     image_format=image_format,
+                    jpeg_quality=jpeg_quality,
+                    jpeg_subsample=jpeg_subsample,
                     cache=cache,
                 )
 
@@ -911,6 +938,8 @@ class PyAvVideoDecoder:
         reformatter: VideoReformatter,
         max_side: int,
         image_format: Literal["png", "jpeg"],
+        jpeg_quality: int,
+        jpeg_subsample: Literal["444"],
         cache: _EncodedFrameCache,
     ) -> PreparedImage:
         """Нормализует геометрию, рендерит RGB и кодирует кадр в PNG/JPEG с кэшированием."""
@@ -935,6 +964,8 @@ class PyAvVideoDecoder:
             image_format=image_format,
             png_compression=self._config.png_compression,
             max_image_bytes=self._config.max_image_bytes,
+            jpeg_quality=jpeg_quality,
+            jpeg_subsample=jpeg_subsample,
         )
         cache.put(slot, encoded)
         return encoded
@@ -949,11 +980,19 @@ class PyAvVideoDecoder:
         timestamps_ms: tuple[int, ...],
         max_side: int,
         image_format: Literal["png", "jpeg"],
+        jpeg_quality: int = 90,
+        jpeg_subsample: Literal["444"] = "444",
         cancelled: Callable[[], bool] | None = None,
     ) -> Iterator[Iterator[DecodedVideoFrame]]:
         """Извлекает кадры по timestamps за один проход с семантикой hold-last."""
 
-        _validate_extraction_args(stream_index=stream_index, timestamps_ms=timestamps_ms, max_side=max_side)
+        _validate_extraction_args(
+            stream_index=stream_index,
+            timestamps_ms=timestamps_ms,
+            max_side=max_side,
+            jpeg_quality=jpeg_quality,
+            jpeg_subsample=jpeg_subsample,
+        )
         _check_cancelled(cancelled)
         source = _resolve_source(source, self._config)
 
@@ -965,6 +1004,8 @@ class PyAvVideoDecoder:
                 timestamps_ms=timestamps_ms,
                 max_side=max_side,
                 image_format=image_format,
+                jpeg_quality=jpeg_quality,
+                jpeg_subsample=jpeg_subsample,
                 cancelled=cancelled,
             )
 

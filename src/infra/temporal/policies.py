@@ -25,6 +25,15 @@ _STORAGE_NON_RETRYABLE = [
     "AudioDurationLimitError",
     "AudioChunkLimitError",
     "InvalidAudioDurationError",
+    "InvalidVideoError",
+    "UnsupportedVideoError",
+    "VideoLimitExceededError",
+    "InvalidVideoTimestampError",
+    "FrameMaterializationError",
+    "VideoDecodingCancelledError",
+    "UnsupportedVideoInputError",
+    "PreparationConflictError",
+    "ExtractionConflictError",
 ]
 
 STORAGE_RETRY = RetryPolicy(
