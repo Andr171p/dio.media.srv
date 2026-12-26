@@ -60,6 +60,18 @@ async def test_progress_publish_failure_does_not_raise() -> None:
 
 
 @pytest.mark.asyncio
+async def test_first_progress_is_sent_when_monotonic_below_interval(monkeypatch: pytest.MonkeyPatch) -> None:
+    job = make_processing_job(status=ProcessingStatus.RUNNING)
+    publisher = _RecordingPublisher()
+    reporter = ThrottledProgressReporter(publisher, min_interval_s=60.0)
+    monkeypatch.setattr("src.application.processing.progress.time.monotonic", lambda: 1.0)
+
+    await reporter.report(progressed_event(job, phase="recognizing"), force=False)
+
+    assert len(publisher.events) == 1
+
+
+@pytest.mark.asyncio
 async def test_progress_is_tracked_per_job() -> None:
     first = make_processing_job(status=ProcessingStatus.RUNNING)
     second = make_processing_job(status=ProcessingStatus.RUNNING)

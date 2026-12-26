@@ -37,8 +37,9 @@ class ThrottledProgressReporter:
 
     async def report(self, event: ProcessingJobProgressed, *, force: bool = False) -> None:
         now = time.monotonic()
+        last_sent = self._last_sent.get(event.job_id)
 
-        if not force and (now - self._last_sent.get(event.job_id, 0.0)) < self._min_interval_s:
+        if not force and last_sent is not None and (now - last_sent) < self._min_interval_s:
             return
 
         self._last_sent[event.job_id] = now
