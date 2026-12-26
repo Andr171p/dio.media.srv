@@ -101,6 +101,7 @@ def test_merge_single_chunk_no_speaker_namespace() -> None:
 
     assert merged.segments[0].speaker == "A"
     assert merged.speaker_scope == "recording"
+    assert merged.speaker_overlaps == ()
 
 
 @pytest.mark.unit
@@ -122,6 +123,7 @@ def test_merge_multiple_chunks_namespaces_speakers() -> None:
     speakers = {segment.speaker for segment in merged.segments}
     assert speakers == {"0:A", "1:B"}
     assert merged.speaker_scope == "chunk"
+    assert merged.speaker_overlaps == ()
 
 
 @pytest.mark.unit
@@ -145,6 +147,7 @@ def test_merge_adjacent_chunks_without_overlap_or_words_shifts_segments() -> Non
         ("0:0", "первый", 500, 5500),
         ("1:0", "второй", 6200, 9000),
     ]
+    assert merged.speaker_overlaps == ()
 
 
 @pytest.mark.unit
@@ -194,3 +197,4 @@ def test_merge_trims_words_by_midpoint_on_overlap() -> None:
     assert len(first_chunk_segments) == 1
     assert len(first_chunk_segments[0].words or ()) == 1
     assert first_chunk_segments[0].words[0].text == "keep"  # type: ignore[index]
+    assert merged.speaker_overlaps == ()

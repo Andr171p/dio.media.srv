@@ -1,4 +1,9 @@
-"""Guarantees audio chunk planning covers duration without accepted-range gaps or overlaps."""
+"""Guarantees audio chunk planning covers duration without accepted-range gaps or overlaps.
+
+Overlap expands each chunk's audio window around the accepted range. If the
+planner ignores config.overlap_ms, neighboring chunks lose the context needed
+for speaker matching.
+"""
 
 from __future__ import annotations
 
@@ -53,6 +58,27 @@ def test_plan_respects_boundary_near_target() -> None:
 def test_plan_rejects_negative_duration() -> None:
     with pytest.raises(ValueError, match="duration_ms"):
         plan_audio_chunks(duration_ms=-1, boundaries=(), config=_config())
+
+
+@pytest.mark.unit
+def test_neighboring_chunks_share_twenty_seconds_when_overlap_ms_is_10000() -> None:
+    config = AudioChunkingConfig(
+        target_duration_ms=300_000,
+        min_duration_ms=120_000,
+        max_duration_ms=600_000,
+        boundary_search_ms=15_000,
+        overlap_ms=10_000,
+    )
+    duration_ms = 700_000
+
+    chunks = plan_audio_chunks(duration_ms=duration_ms, boundaries=(), config=config)
+
+    _assert_accepted_coverage(chunks, duration_ms)
+    assert len(chunks) == 2
+    assert chunks[0].start_ms == 0
+    left, right = chunks
+    shared_ms = min(left.end_ms, right.end_ms) - max(left.start_ms, right.start_ms)
+    assert shared_ms == 20_000
 
 
 @pytest.mark.unit
