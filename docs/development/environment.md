@@ -21,6 +21,8 @@ Compose подключает сервисы из `docker/*.docker-compose.yml` �
 | RustFS S3 API | http://localhost:9000 |
 | RustFS Console | http://localhost:9001 (media / media-dev-secret) |
 | ClamAV (clamd) | `localhost:3310` |
+| RabbitMQ AMQP | `localhost:5672` (media / media) |
+| RabbitMQ Management | http://localhost:15672 |
 
 Остановка: `docker compose down`. Данные сохраняются в named volumes.
 
@@ -108,7 +110,7 @@ docker run --rm --env-file .env.container dio-media-srv:local python -m src.boot
 docker run --rm --env-file .env.container dio-media-srv:transcription
 ```
 
-Подготовьте `.env.container` с адресами PostgreSQL, S3, Temporal, ClamAV и IAM, доступными из контейнера. Если инфраструктура работает в Compose, подключите контейнер к её сети и используйте имена сервисов и внутренние порты.
+Подготовьте `.env.container` с адресами PostgreSQL, S3, Temporal, ClamAV, RabbitMQ и IAM, доступными из контейнера. Если инфраструктура работает в Compose, подключите контейнер к её сети и используйте имена сервисов и внутренние порты (`RABBIT_HOST=rabbit`, `RABBIT_PORT=5672`).
 
 GitHub Actions собирает и сканирует **default** (`api`) образ в PR. Transcription image публикуйте отдельным `--target transcription` в deploy/GitOps.
 
@@ -144,7 +146,7 @@ nginx (cdn)  ──proxy──►  RustFS (S3)
 
 ```bash
 docker compose ps
-docker compose logs -f cdn rustfs postgres temporal clamav
+docker compose logs -f cdn rustfs postgres temporal clamav rabbit
 docker compose up -d postgres rustfs storage-init cdn   # только storage-слой
 curl -fsS http://localhost:8090/healthz
 # ClamAV: PING → PONG (первый старт может занять несколько минут — качает сигнатуры)

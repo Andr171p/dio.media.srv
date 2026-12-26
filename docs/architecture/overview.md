@@ -96,6 +96,8 @@ flowchart TB
 
 Основные сущности: `Asset`, `UploadSession`, `AssetVariant`.
 
+Публичные lifecycle-факты (`media.asset.*`, `media.processing.job.*`) пишутся в transactional outbox и публикуются outbox relay в topic exchange `dios.events`. Интегрирующиеся сервисы подписываются на эти события; HTTP GET остаётся fallback. Progress (`media.processing.job.progressed`) публикуется воркерами best-effort и в outbox не хранится.
+
 ## Speech Processing
 
 Распознавание речи, определение языка, диаризация, нормализация аудио, временные метки, генерация субтитров.

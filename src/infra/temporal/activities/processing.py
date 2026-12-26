@@ -57,6 +57,7 @@ from src.infra.temporal.dependencies.processing import get_processing_deps, publ
 from src.infra.temporal.names import ActivityName
 
 from ._helpers import load_call, load_job, load_source_blob
+from ._progress import safe_report_job_progress
 
 
 @activity.defn(name=ActivityName.START_PROCESSING)
@@ -71,6 +72,14 @@ async def start_processing(job_id: UUID) -> ProcessingStatus:
             outbox=deps.outbox(session),
             uow=session,
         )
+        if job.status == ProcessingStatus.RUNNING:
+            await safe_report_job_progress(
+                job.id,
+                reporter=deps.progress,
+                session_factory=session_factory,
+                phase="preparing",
+                force=True,
+            )
         return job.status
 
 
@@ -134,6 +143,13 @@ async def confirm_processing_cancellation(job_id: UUID) -> ProcessingStatus:
 @activity.defn(name=ActivityName.STAGE_ARTIFACT)
 async def stage_artifact(request: StageArtifactInput) -> UUID:
     deps = get_processing_deps()
+    await safe_report_job_progress(
+        request.job_id,
+        reporter=deps.progress,
+        session_factory=session_factory,
+        phase="assembling",
+        force=True,
+    )
 
     async with heartbeat_every():
         return await stage_job_artifact(
@@ -301,6 +317,14 @@ async def assemble_video_results(request: AssembleVideoInput) -> FinalizedJobOut
         )
         if job.status != ProcessingStatus.RUNNING:
             raise ProcessingNotRunningError(job.id)
+
+        await safe_report_job_progress(
+            job.id,
+            reporter=deps.progress,
+            session_factory=session_factory,
+            phase="assembling",
+            force=True,
+        )
 
         blob = await load_source_blob(job, deps=deps, session_factory=session_factory)
         manifest = await load_prepared_video(

@@ -33,6 +33,13 @@ async def test_start_processing_job_from_pending() -> None:
 
     assert updated.status is ProcessingStatus.RUNNING
     assert updated.started_at is not None
+    assert outbox.event_types == ["media.processing.job.started"]
+    payload = outbox.messages[0].payload
+    assert isinstance(payload, dict)
+    assert payload["job_id"] == str(job.id)
+    assert payload["asset_id"] == str(job.asset_id)
+    assert payload["namespace"] == job.scope.namespace
+    assert payload["operation"] == job.operation
     assert uow.commits == 1
 
 

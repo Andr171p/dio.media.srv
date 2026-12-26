@@ -3,14 +3,16 @@ from typing import ClassVar
 from dataclasses import dataclass
 from uuid import UUID
 
-from ddf.domain.events import Event
+from ddf.domain.events import Event, PublicEvent
 
 
 @dataclass(frozen=True, kw_only=True)
-class AssetReady(Event):
+class AssetReady(PublicEvent):
     event_type: ClassVar[str] = "media.asset.ready"
 
     asset_id: UUID
+    namespace: str
+    origin: str
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -21,14 +23,18 @@ class AssetDeletionRequested(Event):
 
 
 @dataclass(frozen=True, kw_only=True)
-class AssetDeleted(Event):
-    event_type: ClassVar[str] = "asset.deleted"
+class AssetDeleted(PublicEvent):
+    event_type: ClassVar[str] = "media.asset.deleted"
 
     asset_id: UUID
+    namespace: str
+    origin: str
 
 
 @dataclass(frozen=True, kw_only=True)
-class AssetRejected(Event):
-    event_type: ClassVar[str] = "asset.rejected"
+class AssetRejected(PublicEvent):
+    event_type: ClassVar[str] = "media.asset.rejected"
 
     asset_id: UUID
+    namespace: str
+    origin: str

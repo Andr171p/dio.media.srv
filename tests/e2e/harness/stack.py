@@ -50,10 +50,13 @@ def infra_available() -> bool:
         s3_host = parsed.hostname or "localhost"
         s3_port = parsed.port or 9000
 
+    rabbit_port = int(os.getenv("RABBIT_PORT", "5672"))
+
     return (
         _port_open("127.0.0.1", pg_port)
         and _port_open(temporal_host or "127.0.0.1", temporal_port)
         and _port_open(s3_host, s3_port)
+        and _port_open("127.0.0.1", rabbit_port)
     )
 
 

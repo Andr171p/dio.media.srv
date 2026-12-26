@@ -93,7 +93,7 @@ async def test_delete_single_asset_removes_all_versions(
     assert asset.status is AssetStatus.DELETED
     assert upload is not None
     assert upload.status is UploadStatus.COMPLETED
-    assert "asset.deleted" in await fetch_outbox_types(database)
+    assert "media.asset.deleted" in await fetch_outbox_types(database)
 
 
 async def test_complete_deletion_is_idempotent(
@@ -138,7 +138,7 @@ async def test_complete_deletion_is_idempotent(
         )
 
     outbox_types = await fetch_outbox_types(database)
-    assert outbox_types.count("asset.deleted") == 1
+    assert outbox_types.count("media.asset.deleted") == 1
     assert await list_version_ids(s3_client, storage_key) == []
 
 

@@ -70,7 +70,14 @@ class Asset(AggregateRoot):
         self.ready_at = now
         self.failure_reason = None
 
-        self.register_event(AssetReady(asset_id=self.id, occurred_on=now))
+        self.register_event(
+            AssetReady(
+                asset_id=self.id,
+                namespace=self.scope.namespace,
+                origin=self.origin.value,
+                occurred_on=now,
+            )
+        )
 
     def reject(self, *, now: datetime, report: SecurityReport) -> None:
         self._ensure_status(AssetStatus.QUARANTINED)
@@ -95,7 +102,14 @@ class Asset(AggregateRoot):
         self.failure_reason = reason
         self.status = AssetStatus.REJECTED
 
-        self.register_event(AssetRejected(asset_id=self.id, occurred_on=now))
+        self.register_event(
+            AssetRejected(
+                asset_id=self.id,
+                namespace=self.scope.namespace,
+                origin=self.origin.value,
+                occurred_on=now,
+            )
+        )
 
     def request_deletion(self, *, now: datetime) -> bool:
         """Инициирует удаление медиа-объекта."""
@@ -130,7 +144,14 @@ class Asset(AggregateRoot):
         self.status = AssetStatus.DELETED
         self.deleted_at = now
 
-        self.register_event(AssetDeleted(asset_id=self.id, occurred_on=now))
+        self.register_event(
+            AssetDeleted(
+                asset_id=self.id,
+                namespace=self.scope.namespace,
+                origin=self.origin.value,
+                occurred_on=now,
+            )
+        )
 
         return True
 

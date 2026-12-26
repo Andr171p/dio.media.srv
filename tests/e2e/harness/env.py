@@ -98,6 +98,12 @@ def apply_e2e_env(*, providers: ProviderMode | None = None) -> None:
 
     os.environ.setdefault("SRV_IAM_BASE_URL", "http://127.0.0.1:9")
     os.environ.setdefault("CLAMAV_HOST", "localhost")
+    os.environ.setdefault("RABBIT_HOST", "localhost")
+    os.environ.setdefault("RABBIT_PORT", "5672")
+    os.environ.setdefault("RABBIT_USERNAME", "media")
+    os.environ.setdefault("RABBIT_PASSWORD", "media")
+    os.environ.setdefault("RABBIT_EXCHANGE", "dios.events")
+    os.environ.setdefault("RABBIT_PRODUCER", "dio.media.srv")
     os.environ.setdefault("UPLOAD_MULTIPART_THRESHOLD_BYTES", str(5 * 1024 * 1024))
     os.environ.setdefault("UPLOAD_MULTIPART_PART_SIZE_BYTES", str(5 * 1024 * 1024))
 

@@ -4,6 +4,8 @@ from .events import (
     ProcessingJobCancelled,
     ProcessingJobCreated,
     ProcessingJobFailed,
+    ProcessingJobProgressed,
+    ProcessingJobStarted,
     ProcessingJobSucceeded,
 )
 from .models import ProcessingJob
@@ -18,6 +20,8 @@ __all__ = [
     "ProcessingJobCancelled",
     "ProcessingJobCreated",
     "ProcessingJobFailed",
+    "ProcessingJobProgressed",
+    "ProcessingJobStarted",
     "ProcessingJobSucceeded",
     "ProcessingStatus",
     "logic",

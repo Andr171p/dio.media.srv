@@ -130,6 +130,8 @@ def test_mark_deleted_from_deleting():
     assert len(events) == 1
     assert isinstance(events[0], AssetDeleted)
     assert events[0].asset_id == asset.id
+    assert events[0].namespace == asset.scope.namespace
+    assert events[0].origin == asset.origin.value
     assert events[0].occurred_on == now
 
 

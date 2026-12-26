@@ -70,6 +70,11 @@ async def test_complete_processing_job_succeeds_running_job() -> None:
 
     assert updated.status is ProcessingStatus.SUCCEEDED
     assert "media.processing.job.succeeded" in outbox.event_types
+    succeeded = next(message for message in outbox.messages if message.type == "media.processing.job.succeeded")
+    assert isinstance(succeeded.payload, dict)
+    assert succeeded.payload["asset_id"] == str(job.asset_id)
+    assert succeeded.payload["namespace"] == job.scope.namespace
+    assert succeeded.payload["operation"] == job.operation
     assert uow.commits == 1
 
 

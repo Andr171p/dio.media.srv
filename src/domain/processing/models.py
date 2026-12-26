@@ -14,6 +14,7 @@ from .events import (
     ProcessingJobCancellationRequested,
     ProcessingJobCancelled,
     ProcessingJobFailed,
+    ProcessingJobStarted,
     ProcessingJobSucceeded,
 )
 from .exceptions import InvalidProcessingStateError, ProcessingResultConflictError
@@ -67,6 +68,15 @@ class ProcessingJob(AggregateRoot):
         self.status = ProcessingStatus.RUNNING
         self.started_at = now
         self.updated_at = now
+        self.register_event(
+            ProcessingJobStarted(
+                job_id=self.id,
+                asset_id=self.asset_id,
+                namespace=self.scope.namespace,
+                operation=self.operation,
+                occurred_on=now,
+            )
+        )
 
         return True
 
@@ -93,7 +103,15 @@ class ProcessingJob(AggregateRoot):
         self.artifacts = artifacts
 
         self._finish(ProcessingStatus.SUCCEEDED, now)
-        self.register_event(ProcessingJobSucceeded(job_id=self.id, occurred_on=now))
+        self.register_event(
+            ProcessingJobSucceeded(
+                job_id=self.id,
+                asset_id=self.asset_id,
+                namespace=self.scope.namespace,
+                operation=self.operation,
+                occurred_on=now,
+            )
+        )
 
         return True
 
@@ -105,7 +123,16 @@ class ProcessingJob(AggregateRoot):
 
         self.failure = failure
         self._finish(ProcessingStatus.FAILED, now)
-        self.register_event(ProcessingJobFailed(job_id=self.id, occurred_on=now))
+        self.register_event(
+            ProcessingJobFailed(
+                job_id=self.id,
+                asset_id=self.asset_id,
+                namespace=self.scope.namespace,
+                operation=self.operation,
+                failure_code=failure.code,
+                occurred_on=now,
+            )
+        )
 
         return True
 
@@ -120,7 +147,15 @@ class ProcessingJob(AggregateRoot):
 
         if self.status == ProcessingStatus.PENDING:
             self._finish(ProcessingStatus.CANCELLED, now)
-            self.register_event(ProcessingJobCancelled(job_id=self.id, occurred_on=now))
+            self.register_event(
+                ProcessingJobCancelled(
+                    job_id=self.id,
+                    asset_id=self.asset_id,
+                    namespace=self.scope.namespace,
+                    operation=self.operation,
+                    occurred_on=now,
+                )
+            )
         else:
             self._require_status(ProcessingStatus.RUNNING)
 
@@ -136,7 +171,15 @@ class ProcessingJob(AggregateRoot):
 
         self._require_status(ProcessingStatus.CANCELLING)
         self._finish(ProcessingStatus.CANCELLED, now)
-        self.register_event(ProcessingJobCancelled(job_id=self.id, occurred_on=now))
+        self.register_event(
+            ProcessingJobCancelled(
+                job_id=self.id,
+                asset_id=self.asset_id,
+                namespace=self.scope.namespace,
+                operation=self.operation,
+                occurred_on=now,
+            )
+        )
 
         return True
 
