@@ -445,6 +445,247 @@ def _encode_image(
     return PreparedImage(content=content, mime_type=mime_type, width=width, height=height)
 
 
+@dataclass(frozen=True, slots=True)
+class _FrameSlot:
+    """Пара "декодированный кадр + нормализованный timestamp" для скользящего окна курсора."""
+
+    frame: VideoFrame
+    timestamp_ms: int
+
+
+@dataclass(slots=True)
+class _EncodedFrameCache:
+    """Кэш последнего закодированного кадра для устранения повторного рендеринга при hold-last.
+
+    В VFR-потоках или при плотной сетке `timestamps_ms` несколько запрошенных моментов могут
+    указывать на один и тот же кадр. Кэш хранит только последний результат (O(1) памяти),
+    чтобы не повторять `VideoReformatter.reformat` и кодирование PNG/JPEG.
+    """
+
+    frame_id: int | None = None
+    pts: int | None = None
+    timestamp_ms: int | None = None
+    image: PreparedImage | None = None
+
+    def get(self, slot: _FrameSlot) -> PreparedImage | None:
+        if self.image is None:
+            return None
+
+        # Совпадение по PTS надёжно только если PTS задан; иначе опираемся на конкретный объект кадра
+        if slot.frame.pts is not None:
+            if self.pts == slot.frame.pts and self.timestamp_ms == slot.timestamp_ms:
+                return self.image
+            return None
+
+        if self.frame_id == id(slot.frame):
+            return self.image
+
+        return None
+
+    def put(self, slot: _FrameSlot, image: PreparedImage) -> None:
+        self.frame_id = id(slot.frame)
+        self.pts = slot.frame.pts
+        self.timestamp_ms = slot.timestamp_ms
+        self.image = image
+
+    def clear(self) -> None:
+        self.frame_id = None
+        self.pts = None
+        self.timestamp_ms = None
+        self.image = None
+
+
+class _ExtractionCursor:
+    """Потоковый курсор декодирования с семантикой hold-last и управлением native-ресурсами.
+
+    Инкапсулирует скользящее окно `(prev, current, last_seen)`, счётчик декодированных кадров,
+    проверку отмены и жизненный цикл `InputContainer` / `VideoStream` через `ExitStack`.
+
+    Оптимизации и гарантии:
+    - Один проход по отсортированному списку `timestamps_ms` без накопления кадров в памяти.
+    - Hold-last для VFR и моментов между кадрами (если следующий кадр уже `> target_ms`,
+      отдаётся предыдущий декодированный кадр).
+    - Безопасный fallback при `seek` / `reopen`: если контейнер без индекса (например, MPEG-TS)
+      не даёт валидно спозиционироваться или после seek поток пуст, курсор отключает seek
+      для текущего прохода и переоткрывает поток с начала.
+    """
+
+    def __init__(
+        self,
+        decoder: "PyAvVideoDecoder",
+        source: Path,
+        *,
+        stream_index: int,
+        origin_us: int,
+        cancelled: Callable[[], bool] | None,
+    ) -> None:
+        self._decoder = decoder
+        # noinspection PyProtectedMember
+        self._config = decoder._config
+        self._source = source
+        self._stream_index = stream_index
+        self._origin_us = origin_us
+        self._cancelled = cancelled
+
+        self._stack = ExitStack()
+        self._container: InputContainer
+        self._stream: VideoStream
+        self._decode_iter: Iterator[object]
+        self._sar: Fraction
+
+        self._seek_enabled = self._config.seek_enabled
+        self._just_seeked = False
+        self._decoded_count = 0
+        self._previous_timestamp_ms: int | None = None
+
+        self._prev: _FrameSlot | None = None
+        self._current: _FrameSlot | None = None
+        self._last_seen: _FrameSlot | None = None
+
+        self._open_stream()
+
+    @property
+    def sample_aspect_ratio(self) -> Fraction:
+        return self._sar
+
+    def _open_stream(self) -> None:
+        """Переоткрывает контейнер и сбрасывает окно декодирования, закрывая старый ``ExitStack``."""
+
+        self._reset_window()
+        self._stack.close()
+        self._stack = ExitStack()
+
+        # noinspection PyProtectedMember
+        container, stream = self._decoder._open(self._stack, self._source, self._stream_index)
+        sar = _to_fraction(stream.sample_aspect_ratio)
+
+        self._container = container
+        self._stream = stream
+        self._sar = sar if sar else Fraction(1)
+        self._decode_iter = iter(container.decode(stream))
+        self._just_seeked = False
+
+    def _reset_window(self) -> None:
+        """Сбрасывает окно кадров и метку seek после перемотки или переоткрытия потока."""
+
+        self._prev = None
+        self._current = None
+        self._previous_timestamp_ms = None
+        self._just_seeked = False
+
+    def _should_seek(self, target_ms: int) -> bool:
+        """Проверяет, оправдан ли прыжок по keyframe вместо последовательного декодирования."""
+
+        if not self._seek_enabled:
+            return False
+
+        gap_ms = target_ms if self._current is None else target_ms - self._current.timestamp_ms
+        return gap_ms > _SEEK_GAP_THRESHOLD_MS
+
+    def _try_seek(self, target_ms: int) -> None:
+        """Пытается перемотать поток к ``target_ms``; при ошибке отключает seek и переоткрывает файл."""
+
+        try:
+            positioned = _seek(self._container, self._stream, origin_us=self._origin_us, start_ms=target_ms)
+        except av.FFmpegError:
+            positioned = False
+
+        if positioned:
+            self._reset_window()
+            self._decode_iter = iter(self._container.decode(self._stream))
+            self._just_seeked = True
+            return
+
+        self._seek_enabled = False
+        _check_cancelled(self._cancelled)
+        self._open_stream()
+
+    def _next_slot(self) -> _FrameSlot | None:
+        """Декодирует и валидирует следующий кадр, сдвигая окно ``(prev, current, last_seen)``."""
+
+        for raw_frame in self._decode_iter:
+            _check_cancelled(self._cancelled)
+            self._decoded_count += 1
+
+            if self._decoded_count > self._config.max_decoded_frames:
+                raise VideoLimitExceededError("Decoded frame count exceeds configured limit")
+
+            frame, timestamp_ms = _inspect_decoded_frame(
+                raw_frame,
+                origin_us=self._origin_us,
+                previous_timestamp_ms=self._previous_timestamp_ms,
+                config=self._config,
+            )
+
+            self._previous_timestamp_ms = timestamp_ms
+            slot = _FrameSlot(frame=frame, timestamp_ms=timestamp_ms)
+
+            self._prev = self._current
+            self._current = slot
+            self._last_seen = slot
+            self._just_seeked = False
+
+            return slot
+
+        return None
+
+    def _hold_slot(self, fallback: _FrameSlot | None = None) -> _FrameSlot:
+        """Выбирает кадр для hold-last при проходе за ``target_ms`` или достижении EOF."""
+
+        if self._prev is not None:
+            return self._prev
+
+        if self._current is not None:
+            return self._current
+
+        if fallback is not None:
+            return fallback
+
+        raise InvalidVideoError("Video stream contains no decodable frames")
+
+    def resolve_for_timestamp(self, target_ms: int) -> _FrameSlot:
+        """Возвращает кадр для `target_ms` с семантикой hold-last."""
+
+        if self._current is not None:
+            if self._current.timestamp_ms == target_ms:
+                self._prev = self._current
+                return self._current
+
+            if self._current.timestamp_ms > target_ms:
+                return self._hold_slot()
+
+            self._prev = self._current
+
+        while True:
+            slot = self._next_slot()
+
+            if slot is None:
+                if self._just_seeked:
+                    # После seek не удалось прочитать ни одного кадра - сбрасываем seek и идём с начала.
+                    self._seek_enabled = False
+                    _check_cancelled(self._cancelled)
+                    self._open_stream()
+                    continue
+
+                last = self._hold_slot(fallback=self._last_seen)
+                self._prev = last
+                return last
+
+            if slot.timestamp_ms == target_ms:
+                self._prev = slot
+                return slot
+
+            if slot.timestamp_ms > target_ms:
+                return self._hold_slot(fallback=slot)
+
+    def close(self) -> None:
+        self._prev = None
+        self._current = None
+        self._last_seen = None
+        self._decode_iter = iter(())
+        self._stack.close()
+
+
 class PyAvVideoDecoder:
     def __init__(self, config: PyAvConfig) -> None:
         self._config = config
@@ -619,9 +860,8 @@ class PyAvVideoDecoder:
             ) as candidate:
                 yield candidate
 
-    def _iter_extracted_frames(  # noqa: C901, PLR0915
+    def _iter_extracted_frames(
         self,
-        stack: ExitStack,
         source: Path,
         *,
         stream_index: int,
@@ -631,175 +871,73 @@ class PyAvVideoDecoder:
         image_format: Literal["png", "jpeg"],
         cancelled: Callable[[], bool] | None,
     ) -> Generator[DecodedVideoFrame]:
+        """Потоково извлекает кадры по отсортированным меткам времени за один проход."""
+
         reformatter = VideoReformatter()
-        seek_supported = self._config.seek_enabled
 
-        container, stream = self._open(stack, source, stream_index)
-        sar = _to_fraction(stream.sample_aspect_ratio)
-        sample_aspect_ratio = sar if sar else Fraction(1)
-        decode_iter = iter(container.decode(stream))
-
-        current_frame: VideoFrame | None = None
-        current_ms: int | None = None
-        prev_frame: VideoFrame | None = None
-        prev_ms: int | None = None
-        last_seen_frame: VideoFrame | None = None
-        last_seen_ms: int | None = None
-        previous_timestamp_ms: int | None = None
-        decoded_count = 0
-        just_seeked = False
-        last_encoded_pts: int | None = None
-        last_encoded_img: PreparedImage | None = None
-
-        def _materialize(vf: VideoFrame) -> PreparedImage:
-            nonlocal last_encoded_pts, last_encoded_img
-
-            if last_encoded_pts == vf.pts and last_encoded_img is not None:
-                return last_encoded_img
-
-            geometry = _resolve_geometry(
-                vf,
-                sample_aspect_ratio=sample_aspect_ratio,
-                config=self._config,
-            )
-            rgb = _render_rgb(
-                vf,
-                geometry,
-                reformatter=reformatter,
-                max_side=max_side,
-                threads=self._config.reformat_threads,
-            )
-            encoded = _encode_image(
-                rgb,
-                image_format=image_format,
-                png_compression=self._config.png_compression,
-                max_image_bytes=self._config.max_image_bytes,
-            )
-            last_encoded_pts, last_encoded_img = vf.pts, encoded
-            return encoded
-
-        def _reset_position() -> None:
-            nonlocal current_frame, current_ms, prev_frame, prev_ms, previous_timestamp_ms
-            nonlocal last_encoded_pts, last_encoded_img
-
-            current_frame = prev_frame = None
-            current_ms = prev_ms = None
-            previous_timestamp_ms = None
-            last_encoded_pts = None
-            last_encoded_img = None
-
-        def _reopen() -> None:
-            nonlocal container, stream, sample_aspect_ratio, decode_iter, just_seeked
-
-            _reset_position()
-            stack.close()
-            _check_cancelled(cancelled)
-
-            container, stream = self._open(stack, source, stream_index)
-
-            sar_value = _to_fraction(stream.sample_aspect_ratio)
-            sample_aspect_ratio = sar_value if sar_value else Fraction(1)
-            decode_iter = iter(container.decode(stream))
-            just_seeked = False
+        cache = _EncodedFrameCache()
+        cursor = _ExtractionCursor(
+            self,
+            source,
+            stream_index=stream_index,
+            origin_us=origin_us,
+            cancelled=cancelled,
+        )
 
         try:
             for target_ms in timestamps_ms:
                 _check_cancelled(cancelled)
 
-                if current_frame is not None and current_ms is not None:
-                    if current_ms == target_ms:
-                        yield DecodedVideoFrame(target_ms, current_ms, _materialize(current_frame))
-
-                        prev_frame, prev_ms = current_frame, current_ms
-                        continue
-
-                    if current_ms > target_ms:
-                        chosen_frame = prev_frame if prev_frame is not None else current_frame
-                        chosen_ms = prev_ms if prev_ms is not None else current_ms
-
-                        yield DecodedVideoFrame(target_ms, chosen_ms, _materialize(chosen_frame))
-                        continue
-
-                if current_frame is not None and current_ms is not None:
-                    prev_frame, prev_ms = current_frame, current_ms
-
-                need_seek = seek_supported and (
-                    (current_ms is None and target_ms > _SEEK_GAP_THRESHOLD_MS)
-                    or (current_ms is not None and (target_ms - current_ms) > _SEEK_GAP_THRESHOLD_MS)
+                slot = cursor.resolve_for_timestamp(target_ms)
+                image = self._materialize_extracted_slot(
+                    slot,
+                    sample_aspect_ratio=cursor.sample_aspect_ratio,
+                    reformatter=reformatter,
+                    max_side=max_side,
+                    image_format=image_format,
+                    cache=cache,
                 )
 
-                if need_seek:
-                    try:
-                        positioned = _seek(container, stream, origin_us=origin_us, start_ms=target_ms)
-                    except av.FFmpegError:
-                        positioned = False
-
-                    if positioned:
-                        _reset_position()
-                        decode_iter = iter(container.decode(stream))
-                        just_seeked = True
-                    else:
-                        seek_supported = False
-                        _reopen()
-
-                matched = False
-
-                while not matched:
-                    for raw_frame in decode_iter:
-                        _check_cancelled(cancelled)
-                        decoded_count += 1
-
-                        if decoded_count > self._config.max_decoded_frames:
-                            raise VideoLimitExceededError("Decoded frame count exceeds configured limit")
-
-                        frame, ts_ms = _inspect_decoded_frame(
-                            raw_frame,
-                            origin_us=origin_us,
-                            previous_timestamp_ms=previous_timestamp_ms,
-                            config=self._config,
-                        )
-
-                        previous_timestamp_ms = ts_ms
-                        current_frame, current_ms = frame, ts_ms
-                        last_seen_frame, last_seen_ms = frame, ts_ms
-                        just_seeked = False
-
-                        if ts_ms == target_ms:
-                            yield DecodedVideoFrame(target_ms, ts_ms, _materialize(frame))
-
-                            prev_frame, prev_ms = frame, ts_ms
-                            matched = True
-                            break
-
-                        if ts_ms > target_ms:
-                            chosen_frame = prev_frame if prev_frame is not None else frame
-                            chosen_ms = prev_ms if prev_ms is not None else ts_ms
-
-                            yield DecodedVideoFrame(target_ms, chosen_ms, _materialize(chosen_frame))
-
-                            matched = True
-                            break
-
-                        prev_frame, prev_ms = frame, ts_ms
-
-                    if matched:
-                        break
-
-                    if just_seeked:
-                        just_seeked = False
-                        seek_supported = False
-                        _reopen()
-                        continue
-
-                    if last_seen_frame is None or last_seen_ms is None:
-                        raise InvalidVideoError("Video stream contains no decodable frames")
-
-                    yield DecodedVideoFrame(target_ms, last_seen_ms, _materialize(last_seen_frame))
-                    prev_frame, prev_ms = last_seen_frame, last_seen_ms
-                    break
+                yield DecodedVideoFrame(requested_ms=target_ms, actual_ms=slot.timestamp_ms, image=image)
         finally:
-            prev_frame = current_frame = last_seen_frame = None
-            last_encoded_img = None
+            cache.clear()
+            cursor.close()
+
+    def _materialize_extracted_slot(
+        self,
+        slot: _FrameSlot,
+        *,
+        sample_aspect_ratio: Fraction,
+        reformatter: VideoReformatter,
+        max_side: int,
+        image_format: Literal["png", "jpeg"],
+        cache: _EncodedFrameCache,
+    ) -> PreparedImage:
+        """Нормализует геометрию, рендерит RGB и кодирует кадр в PNG/JPEG с кэшированием."""
+
+        if (cached := cache.get(slot)) is not None:
+            return cached
+
+        geometry = _resolve_geometry(
+            slot.frame,
+            sample_aspect_ratio=sample_aspect_ratio,
+            config=self._config,
+        )
+        rgb = _render_rgb(
+            slot.frame,
+            geometry,
+            reformatter=reformatter,
+            max_side=max_side,
+            threads=self._config.reformat_threads,
+        )
+        encoded = _encode_image(
+            rgb,
+            image_format=image_format,
+            png_compression=self._config.png_compression,
+            max_image_bytes=self._config.max_image_bytes,
+        )
+        cache.put(slot, encoded)
+        return encoded
 
     @contextmanager
     def extract_frames(
@@ -820,20 +958,18 @@ class PyAvVideoDecoder:
         source = _resolve_source(source, self._config)
 
         try:
-            with ExitStack() as stack:
-                iterator = self._iter_extracted_frames(
-                    stack,
-                    source,
-                    stream_index=stream_index,
-                    origin_us=origin_us,
-                    timestamps_ms=timestamps_ms,
-                    max_side=max_side,
-                    image_format=image_format,
-                    cancelled=cancelled,
-                )
+            iterator = self._iter_extracted_frames(
+                source,
+                stream_index=stream_index,
+                origin_us=origin_us,
+                timestamps_ms=timestamps_ms,
+                max_side=max_side,
+                image_format=image_format,
+                cancelled=cancelled,
+            )
 
-                with closing(iterator):
-                    yield iterator
+            with closing(iterator):
+                yield iterator
 
         except av.InvalidDataError:
             raise InvalidVideoError("Invalid or corrupted video data") from None
